@@ -90,10 +90,10 @@
   // ================= 정의: 무기/설치물/좀비 =================
   const WEAPON_ORDER = ['pistol', 'smg', 'shotgun', 'rifle', 'launcher'];
   const WEAPONS = {
-    pistol:   { name: '권총',       dmg: 26,  rate: 0.24,  mag: 30, reload: 0.9, spread: 0.03, speed: 1300, pellets: 1, pierce: 0, price: 0,    ammoPrice: 0,   ammoAmt: 0,   desc: '무한 탄약' },
-    smg:      { name: '기관단총',   dmg: 15,  rate: 0.072, mag: 100, reload: 1.5, spread: 0.09, speed: 1300, pellets: 1, pierce: 0, price: 600,  ammoPrice: 80,  ammoAmt: 200, desc: '빠른 연사' },
-    shotgun:  { name: '산탄총',     dmg: 16,  rate: 0.7,   mag: 20,  reload: 1.8, spread: 0.22, speed: 1100, pellets: 8, pierce: 0, price: 1000, ammoPrice: 100, ammoAmt: 60,  desc: '근거리 산탄 8발' },
-    rifle:    { name: '돌격소총',   dmg: 40,  rate: 0.105, mag: 100, reload: 1.7, spread: 0.035, speed: 1700, pellets: 1, pierce: 2, price: 1800, ammoPrice: 150, ammoAmt: 200, desc: '강력 · 3마리 관통' },
+    pistol:   { name: '권총',       dmg: 26,  rate: 0.24,  mag: 100, reload: 0.9, spread: 0.03, speed: 1300, pellets: 1, pierce: 0, price: 0,    ammoPrice: 0,   ammoAmt: 0,   desc: '무한 탄약' },
+    smg:      { name: '기관단총',   dmg: 15,  rate: 0.072, mag: 100, reload: 1.5, spread: 0.09, speed: 1300, pellets: 1, pierce: 0, price: 600,  ammoPrice: 80,  ammoAmt: 900, desc: '빠른 연사' },
+    shotgun:  { name: '산탄총',     dmg: 16,  rate: 0.7,   mag: 20,  reload: 1.8, spread: 0.22, speed: 1100, pellets: 8, pierce: 0, price: 1000, ammoPrice: 100, ammoAmt: 180,  desc: '근거리 산탄 8발' },
+    rifle:    { name: '돌격소총',   dmg: 40,  rate: 0.105, mag: 100, reload: 1.7, spread: 0.035, speed: 1700, pellets: 1, pierce: 2, price: 1800, ammoPrice: 150, ammoAmt: 900, desc: '강력 · 3마리 관통' },
     launcher: { name: '유탄발사기', dmg: 170, rate: 0.8,   mag: 8,  reload: 2.2, spread: 0.02, speed: 760,  pellets: 1, pierce: 0, explode: 110, price: 3000, ammoPrice: 250, ammoAmt: 20, desc: '광역 폭발' },
   };
   const BUILD = {
