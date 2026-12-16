@@ -90,17 +90,17 @@
   // ================= 정의: 무기/설치물/좀비 =================
   const WEAPON_ORDER = ['pistol', 'smg', 'shotgun', 'rifle', 'launcher'];
   const WEAPONS = {
-    pistol:   { name: '권총',       dmg: 26,  rate: 0.24,  mag: 12, reload: 0.9, spread: 0.03, speed: 1300, pellets: 1, pierce: 0, price: 0,    ammoPrice: 0,   ammoAmt: 0,   desc: '무한 탄약' },
-    smg:      { name: '기관단총',   dmg: 15,  rate: 0.072, mag: 35, reload: 1.5, spread: 0.09, speed: 1300, pellets: 1, pierce: 0, price: 600,  ammoPrice: 80,  ammoAmt: 140, desc: '빠른 연사' },
-    shotgun:  { name: '산탄총',     dmg: 16,  rate: 0.7,   mag: 6,  reload: 1.8, spread: 0.22, speed: 1100, pellets: 8, pierce: 0, price: 1000, ammoPrice: 100, ammoAmt: 30,  desc: '근거리 산탄 8발' },
-    rifle:    { name: '돌격소총',   dmg: 40,  rate: 0.105, mag: 30, reload: 1.7, spread: 0.035, speed: 1700, pellets: 1, pierce: 2, price: 1800, ammoPrice: 150, ammoAmt: 120, desc: '강력 · 3마리 관통' },
-    launcher: { name: '유탄발사기', dmg: 170, rate: 0.8,   mag: 4,  reload: 2.2, spread: 0.02, speed: 760,  pellets: 1, pierce: 0, explode: 110, price: 3000, ammoPrice: 250, ammoAmt: 12, desc: '광역 폭발' },
+    pistol:   { name: '권총',       dmg: 26,  rate: 0.24,  mag: 30, reload: 0.9, spread: 0.03, speed: 1300, pellets: 1, pierce: 0, price: 0,    ammoPrice: 0,   ammoAmt: 0,   desc: '무한 탄약' },
+    smg:      { name: '기관단총',   dmg: 15,  rate: 0.072, mag: 100, reload: 1.5, spread: 0.09, speed: 1300, pellets: 1, pierce: 0, price: 600,  ammoPrice: 80,  ammoAmt: 200, desc: '빠른 연사' },
+    shotgun:  { name: '산탄총',     dmg: 16,  rate: 0.7,   mag: 20,  reload: 1.8, spread: 0.22, speed: 1100, pellets: 8, pierce: 0, price: 1000, ammoPrice: 100, ammoAmt: 60,  desc: '근거리 산탄 8발' },
+    rifle:    { name: '돌격소총',   dmg: 40,  rate: 0.105, mag: 100, reload: 1.7, spread: 0.035, speed: 1700, pellets: 1, pierce: 2, price: 1800, ammoPrice: 150, ammoAmt: 200, desc: '강력 · 3마리 관통' },
+    launcher: { name: '유탄발사기', dmg: 170, rate: 0.8,   mag: 8,  reload: 2.2, spread: 0.02, speed: 760,  pellets: 1, pierce: 0, explode: 110, price: 3000, ammoPrice: 250, ammoAmt: 20, desc: '광역 폭발' },
   };
   const BUILD = {
     barricade: { name: '바리케이드', price: 60,   hp: 380, desc: '길을 막는 벽 · 좀비가 부숴야 통과 (단축키 F)' },
     mine:      { name: '지뢰',       price: 100,  desc: '밟으면 큰 폭발 (단축키 G)' },
-    mg:        { name: '기관총 터렛', price: 500,  hp: 320, range: 340, rate: 0.13, dmg: 16, upg: [400, 800], desc: '자동 조준 연사 · E 업그레이드, T 수리' },
-    cannon:    { name: '캐논 터렛',  price: 1400, hp: 460, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: [900, 1800], desc: '느리지만 광역 폭발 포탄' },
+    mg:        { name: '기관총 터렛', price: 500,  hp: 600, range: 340, rate: 0.13, dmg: 16, upg: [400, 800], desc: '자동 조준 연사 · E 업그레이드, T 수리' },
+    cannon:    { name: '캐논 터렛',  price: 1400, hp: 850, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: [900, 1800], desc: '느리지만 광역 폭발 포탄' },
   };
   const ZT = {
     walker:  { hp: 70,   speed: [50, 72],   r: 14, dmg: 10, reward: 10,  body: '#5f7a4e', shirt: ['#4a4f6a', '#6a4a3a', '#5a5a5a', '#3f5a5a'] },
@@ -153,7 +153,7 @@
 
   // ================= 난이도 (하나로 통합, 예전 '어려움'보다 아주 조금 낮음) =================
   // hp/spd/dmg/count: 좀비 배율, spawn: 등장 간격 배율, grow: 웨이브당 성장 배율, brk: 쉬는 시간(초)
-  const D = { hp: 1.7, spd: 1.2, dmg: 1.6, count: 1.5, spawn: 0.65, grow: 1.5, cash: 250, brk: 10, eliteWave: 4 };
+  const D = { hp: 1.7, spd: 1.2, dmg: 1.6, count: 1.5, spawn: 0.65, grow: 1.5, cash: 250, brk: 60, eliteWave: 4 };
 
   // ================= 기록 (브라우저 localStorage) =================
   const REC_KEY = 'last-block-records', NAME_KEY = 'last-block-name';
@@ -195,13 +195,13 @@
 
   function newGame() {
     player = { x: START.x, y: START.y, r: 14, hp: 100, maxHp: 100, speed: 215, angle: 0, weapon: 'pistol', owned: { pistol: true },
-      mag: { pistol: 12 }, reserve: { pistol: Infinity }, fireT: 0, reloadT: 0, walk: 0, inv: 0, lvl: 1, xp: 0, rollT: 0, rollCd: 0, rollX: 0, rollY: 0 };
+      mag: { pistol: WEAPONS.pistol.mag }, reserve: { pistol: Infinity }, fireT: 0, reloadT: 0, walk: 0, inv: 0, lvl: 1, xp: 0, rollT: 0, rollCd: 0, rollX: 0, rollY: 0 };
     zombies = []; bullets = []; particles = []; glowParts = []; texts = []; mines = []; pickups = []; lights = [];
     for (const s of structures || []) structAt[s.i] = null;
     structures = []; rings = []; births = []; shopNote = '';
     allies = []; survivors = []; hasKit = false; kitWave = randi(2, 3); allyNo = 0; jobBag = []; radio = null; supplyT = 0;
     MAP.clearDecals();
-    cash = D.cash; kills = 0; score = 0; wave = 0; phase = 'break'; breakT = 20; toSpawn = 0; spawnT = 0; bossQueue = 0;
+    cash = D.cash; kills = 0; score = 0; wave = 0; phase = 'break'; breakT = D.brk; toSpawn = 0; spawnT = 0; bossQueue = 0;
     elapsed = 0; streak = 0; streakT = 0; shakeT = 0; shakeAmp = 0; blastCd = 0; hurtFlash = 0; placing = null; maxHpBuys = 0;
     camX = player.x - VW / 2; camY = player.y - VH / 2;
     msg = { text: '준비 시간! B로 상점을 열어 방어를 준비하세요', t: 5 };
@@ -427,6 +427,8 @@
   }
 
   // ---------- 사격 ----------
+  // 탄약 상자: 모든 총을 가득 채운다 (예비 탄약을 더 사 뒀으면 그대로 둔다)
+  function refillAmmo() { for (const k of WEAPON_ORDER) if (player.owned[k]) { player.mag[k] = WEAPONS[k].mag; if (k !== 'pistol') player.reserve[k] = Math.max(player.reserve[k], WEAPONS[k].ammoAmt); } player.reloadT = 0; }
   function weaponDef() { return WEAPONS[player.weapon]; }
   function startReload() {
     const w = weaponDef(), k = player.weapon;
@@ -495,16 +497,27 @@
     for (const [k, v] of pool) if ((r -= v) <= 0) return k;
     return 'walker';
   }
+  // 웨이브마다 좀비가 들어오는 곳(1~3군데)을 정해 두고, 그 웨이브의 좀비는 모두 거기서 걸어온다
+  let gates = [];
+  const openCell = (cx, cy) => cx > 0 && cy > 0 && cx < MW - 1 && cy < MH - 1 && !solid[idx(cx, cy)] && !structAt[idx(cx, cy)] && flow[idx(cx, cy)] !== Infinity;
+  const onScreen = (x, y) => x > camX - 80 && x < camX + VW + 80 && y > camY - 80 && y < camY + VH + 80;
+  function pickGates() {
+    gates = [];
+    const n = Math.min(3, 1 + Math.floor(wave / 4));
+    for (let i = 0; i < 600 && gates.length < n; i++) {
+      const a = rand(0, Math.PI * 2), q = rand(1100, 1700), cx = Math.floor((player.x + Math.cos(a) * q) / TILE), cy = Math.floor((player.y + Math.sin(a) * q) / TILE);
+      const g = { x: (cx + 0.5) * TILE, y: (cy + 0.5) * TILE };
+      if (openCell(cx, cy) && gates.every((o) => dist(o.x, o.y, g.x, g.y) > 900)) gates.push(g);
+    }
+  }
   function spawnPoint() {
-    for (let tries = 0; tries < 60; tries++) {
-      const a = rand(0, Math.PI * 2), r = rand(700, 1600);
-      const cx = Math.floor((player.x + Math.cos(a) * r) / TILE), cy = Math.floor((player.y + Math.sin(a) * r) / TILE);
-      if (cx < 1 || cy < 1 || cx >= MW - 1 || cy >= MH - 1) continue;
-      const i = idx(cx, cy);
-      if (solid[i] || structAt[i] || flow[i] === Infinity) continue;
-      const x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
-      if (x > camX - 80 && x < camX + VW + 80 && y > camY - 80 && y < camY + VH + 80) continue;
-      return { x, y };
+    let open = gates.filter((g) => dist(g.x, g.y, player.x, player.y) > 800);
+    if (!open.length) { pickGates(); open = gates; } // 들어오는 곳에 내가 서 있으면 다른 곳으로
+    if (!open.length) return null;
+    const g = open[randi(0, open.length - 1)];
+    for (let i = 0; i < 40; i++) {
+      const cx = Math.floor(g.x / TILE) + randi(-4, 4), cy = Math.floor(g.y / TILE) + randi(-4, 4), x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
+      if (openCell(cx, cy) && !onScreen(x, y)) return { x, y };
     }
     return null;
   }
@@ -527,6 +540,7 @@
     spawnT = 1;
     msg = { text: `WAVE ${wave}` + (bossQueue ? ' — 보스 출현!' : ''), t: DEBUT[wave] ? 5 : 3, big: true, sub: DEBUT[wave] };
     sfx.wave();
+    pickGates();
     waveEvents();
   }
   function updateWaves(dt) {
@@ -559,6 +573,11 @@
   }
 
   // ---------- 좀비 AI ----------
+  function freeZombie(z, cx, cy) {
+    for (let q = 1; q <= 5; q++) for (let j = cy - q; j <= cy + q; j++) for (let i = cx - q; i <= cx + q; i++) {
+      if (Math.max(Math.abs(i - cx), Math.abs(j - cy)) === q && openCell(i, j)) { z.x = (i + 0.5) * TILE; z.y = (j + 0.5) * TILE; return; }
+    }
+  }
   function updateZombie(z, dt) {
     z.t += dt; z.hitT -= dt; z.atkT -= dt; if (z.markT > 0) z.markT -= dt;
     let tgt = player, td = dist(z.x, z.y, player.x, player.y);
@@ -577,8 +596,13 @@
         if (structAt[ni]) blockStruct = structAt[ni];
       }
     }
+    // 길이 없는 틈에 끼면 바로 옆의 열린 칸으로 빼낸다 (웨이브가 안 끝나는 것 방지)
+    if (flow[idx(cx, cy)] === Infinity) {
+      z.lostT = (z.lostT || 0) + dt;
+      if (z.lostT > 3) { z.lostT = 0; freeZombie(z, cx, cy); }
+    } else z.lostT = 0;
     z.buffT -= dt; z.skillT -= dt;
-    let mv = z.speed * (z.buffT > 0 ? 1.5 : 1);
+    let mv = z.speed * (z.buffT > 0 ? 1.5 : 1) * (dp > 950 ? 1.8 : 1); // 화면 밖 멀리서는 걸음을 재촉해 따라온다 (순간이동 없음)
     if (z.type === 'screamer' && z.skillT <= 0 && dp < 520) { // 비명: 주변 좀비 가속
       z.skillT = 7; rings.push({ x: z.x, y: z.y, r: 260, color: '255,120,90', life: 0.6, max: 0.6 }); sfx.scream();
       for (const o of zombies) if (o !== z && !o.dead && dist(o.x, o.y, z.x, z.y) < 260) o.buffT = 4;
@@ -676,9 +700,9 @@
     } else if (mines.some((m) => m.cx === cx && m.cy === cy)) return false;
     return true;
   }
-  // 터렛은 지금 세워 둔 수만큼 15%씩 비싸진다 (부서지면 다시 내려간다)
+  // 터렛은 지금 세워 둔 수만큼 1%씩 비싸진다 (부서지면 다시 내려간다)
   const turretCount = () => structures.filter((s) => !s.dead && s.type !== 'barricade').length;
-  const buildPrice = (k) => (k === 'mg' || k === 'cannon' ? Math.round(BUILD[k].price * Math.pow(1.15, turretCount()) / 10) * 10 : BUILD[k].price);
+  const buildPrice = (k) => (k === 'mg' || k === 'cannon' ? Math.round(BUILD[k].price * Math.pow(1.01, turretCount())) : BUILD[k].price);
   function placeAt(cx, cy) {
     const B = BUILD[placing], price = buildPrice(placing);
     if (cash < price) { sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; placing = null; return; }
@@ -914,7 +938,7 @@
   }
   const isCity = (x, y) => ['신도시', '구시가지'].includes(MAP.regionName(x, y));
   function waveEvents() {
-    const sub = [];
+    const sub = gates.length ? [`${[...new Set(gates.map((g) => dirFrom(g.x, g.y)))].join(', ')}에서 좀비가 몰려와요`] : [];
     if (wave >= 2 && wave % 2 === 0) supplyT = 12; // 짝수 웨이브마다 시작 12초 뒤 보급 투하
     if (wave >= ALLY_FIRST && (wave - ALLY_FIRST) % ALLY_EVERY === 0) {
       const p = randomSpot(1200);
@@ -1139,7 +1163,9 @@
     const brave = !!a.target && a.hp > a.maxHp * 0.6;
     if (dp > (brave ? 480 : 260)) a.follow = true; else if (dp < (brave ? 340 : 130)) a.follow = false;
     const ghost = hidden && a.trip; // 은신 원정 중에는 좀비 사이를 그대로 지나간다
-    let mx = ghost ? 0 : ax, my = ghost ? 0 : ay, dir = null;
+    // 멀리 떨어졌으면 좀비에게 밀려 남지 않게, 피하는 힘을 줄이고 따라오는 것을 먼저 한다
+    const al = Math.hypot(ax, ay), keepUp = !a.trip && dp > 650 && al > 0.7 ? 0.7 / al : 1;
+    let mx = ghost ? 0 : ax * keepUp, my = ghost ? 0 : ay * keepUp, dir = null;
     const g = a.goal;
     if (a.trip) { dir = stepDir(a, a.field); if (!dir) { a.trip = null; a.tripCd = 6; } }
     else if (g) {
@@ -1308,7 +1334,7 @@
     const g3 = sec('방어 시설 — 고른 뒤 맵을 클릭해서 설치');
     for (const k of ['barricade', 'mine', 'mg', 'cannon']) {
       const B = BUILD[k];
-      item(g3, B.name, buildPrice(k), B.desc + (k === 'mg' || k === 'cannon' ? ` · 세울 때마다 15% 비싸짐 (현재 ${turretCount()}기)` : ''), cash >= buildPrice(k), () => { toggleShop(false); placing = k; });
+      item(g3, B.name, buildPrice(k), B.desc + (k === 'mg' || k === 'cannon' ? ` · 세울 때마다 1% 비싸짐 (현재 ${turretCount()}기)` : ''), cash >= buildPrice(k), () => { toggleShop(false); placing = k; });
     }
     const turrets = structures.filter((t) => t.type !== 'barricade');
     const g5 = sec('터렛 정비');
@@ -1393,11 +1419,11 @@
         else if (p.type === 'cash') { cash += p.amt; floatText(p.x, p.y - 16, '+$' + fmt(p.amt), '#9fe68a', 18); }
         else if (p.type === 'supply') {
           const m = 200 + wave * 40; cash += m; player.hp = Math.min(player.maxHp, player.hp + 30);
-          for (const k of WEAPON_ORDER.slice(1)) if (player.owned[k]) player.reserve[k] += WEAPONS[k].mag * 2;
+          refillAmmo();
           floatText(p.x, p.y - 20, `보급 +$${fmt(m)} · 탄약 · 체력`, '#ffd54a', 18); sfx.buy();
         }
         else if (p.type === 'kit') { hasKit = true; msg = { text: '동료 부활 키트 획득! 쓰러진 동료 옆에서 E', t: 3 }; }
-        else { for (const k of WEAPON_ORDER.slice(1)) if (player.owned[k]) player.reserve[k] += WEAPONS[k].mag; floatText(p.x, p.y - 16, '탄약 보급', '#ffd54a'); }
+        else { refillAmmo(); floatText(p.x, p.y - 16, '탄약 가득!', '#ffd54a'); }
       }
       if ((!p.keep && p.t > 25) || (p.exp && p.t > p.exp)) p.dead = true;
     }
@@ -1422,8 +1448,6 @@
     zombies = zombies.filter((z) => !z.dead);
     for (const b of births) spawnZombie('crawler', b.x, b.y);
     births.length = 0;
-    // 플레이어가 멀리 달아나면 뒤처진 좀비를 근처로 다시 보낸다 (맵이 커서 웨이브가 늘어지는 것 방지)
-    for (const z of zombies) if (dist(z.x, z.y, player.x, player.y) > 2100) { const p = spawnPoint(); if (p) { z.x = p.x; z.y = p.y; } }
     streakT -= dt; if (streakT <= 0) streak = 0;
   }
   function updateFx(dt) {
