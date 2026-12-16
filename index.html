@@ -99,7 +99,7 @@
         <b>1 ~ 5 / 휠</b><span>무기 교체 · <b style="display:inline">R</b> 재장전</span>
         <b>B</b><span>보급 상점 (무기 · 탄약 · 터렛 정비 · 회복 · 길 청소) — 여는 동안 일시정지</span>
         <b>F / G</b><span>바리케이드 / 지뢰 바로 설치 (우클릭·Esc로 취소)</span>
-        <b>E</b><span>가까운 터렛 업그레이드 · 쓰러진 동료 부활 · <b style="display:inline">T</b> 수리 · <b style="display:inline">X</b> 두 번 철거</span>
+        <b>E</b><span>터렛 업그레이드 (바리케이드는 마우스로 가리키고 E) · 쓰러진 동료 부활 · <b style="display:inline">T</b> 수리 · <b style="display:inline">X</b> 두 번 철거</span>
         <b>H</b><span>도감 (동료와 좀비 설명) — 여는 동안 일시정지</span>
         <b>N</b><span>다음 웨이브 바로 시작 (쉬는 시간, 또는 남은 좀비가 10마리 이하일 때)</span>
         <b>P / M</b><span>일시정지 / 소리 끄기</span>
@@ -107,6 +107,7 @@
       <div class="row" style="margin-top:12px"><span class="lbl">이름</span>
         <input id="player-name" maxlength="12" placeholder="순위에 표시될 이름" autocomplete="off" />
         <button class="btn" id="start-btn">생존 시작</button>
+        <button class="btn sub hidden" id="fresh-btn">처음부터</button>
         <button class="btn sub" id="codex-btn">도감</button>
       </div>
       <div class="rank-box">
@@ -121,7 +122,7 @@
     <div class="card">
       <h1>사망<small id="over-sub">도시는 결국 좀비의 것이 되었다…</small></h1>
       <div class="stats" id="over-stats"></div>
-      <div class="btns"><button class="btn" id="restart-btn">다시 하기</button><button class="btn sub" id="menu-btn">메인 화면</button></div>
+      <div class="btns"><button class="btn" id="restart-btn">다시 하기</button><button class="btn sub hidden" id="restart-fresh-btn">처음부터</button><button class="btn sub" id="menu-btn">메인 화면</button></div>
       <div class="rank-box"><div class="rank-head"><h3 id="over-rank-title"></h3></div><div id="over-rank"></div></div>
     </div>
   </div>
@@ -151,6 +152,7 @@
   </div>
 
   <script src="map.js"></script>
+  <script src="story.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
