@@ -206,8 +206,8 @@ window.LBStory = (() => {
       portrait('mechanic', [[20, 313], [468, 313], [505, 580], [20, 580]], 130, 470, '#f0ebe0', 'smile', 5.7, [-100, 40]),
       portrait('looter', [[486, 313], [980, 313], [980, 580], [523, 580]], 860, 470, '#e9e6ec', 'smirk', 8.1, [100, 40]),
     ], talks: [
-      { x: 382, y: 158, text: '내 예비군 실력은\n녹슬지 않았구만..\n영점이 잘맞네\n앙기모링', at: 0.5, size: 25 }, { x: 640, y: 158, text: '전 AI 안경으로\n의사가 되었습니다..\n데일밴드로 여러분\n치료했는데 아주\n잘먹네요.. 쌉사라다스', at: 2.9, size: 23 },
-      { x: 354, y: 430, text: '야가다 20년 경력이\n여기에 쓰일줄은\n몰랐습니다.', at: 6.2, size: 25 }, { x: 640, y: 446, text: '서반장님 실력이\n아주 좆읍니다..\n언젠간 여러분 털릴\n준비 하시고요', at: 8.6, size: 25 } ],
+      { x: 382, y: 158, text: '내 예비군 실력은\n녹슬지 않았구만..', at: 0.5, size: 25 }, { x: 640, y: 158, text: '전 AI 안경으로\n의사가 되었습니다..\n앞으로도 AI 로 치료\n열심히 하겠읍니다..', at: 2.9, size: 23 },
+      { x: 354, y: 430, text: '야가다 20년 경력이\n여기에 쓰일줄은\n몰랐습니다.', at: 6.2, size: 25 }, { x: 640, y: 446, text: '서반장님 실력이\n아주 좋읍니다..', at: 8.6, size: 25 } ],
       notes: [{ x: 36, y: 34, text: `저격수 ${N.sniper}`, at: 0.3 }, { x: 858, y: 34, text: `의사 ${N.medic}`, at: 2.7 }, { x: 36, y: 544, text: `정비공 ${N.mechanic}`, at: 6 }, { x: 842, y: 544, text: `약탈꾼 ${N.looter}`, at: 8.4 }] },
 
     { panels: [{ p: rect(20, 20, 960, 560), at: 0, from: [0, 60], draw: (t) => {
@@ -225,7 +225,7 @@ window.LBStory = (() => {
         both('#c3cdbd', 4, () => c.rect(505, 128, 120, 34)); ink(2.5, () => { for (let i = 0; i <= 24; i++) { const y = 145 + Math.sin(i * 1.3 + t * 12) * 11 * Math.sin(t * 2 + i * 0.4); i ? c.lineTo(508 + i * 4.8, y) : c.moveTo(508, y); } }, '#14483a'); both('#c8452f', 3, () => c.arc(535, 210, 14, 0, TAU)); both('#d9c27a', 3, () => c.arc(590, 210, 14, 0, TAU));
         for (let i = 0; i < 3; i++) { const q = (t * 0.6 + i / 3) % 1; ink(4, () => c.arc(690, 30, 20 + q * 120, 0, TAU), `rgba(90,90,86,${(1 - q) * 0.6})`); } } },
       { p: [[20, 298], [980, 338], [980, 580], [20, 580]], at: 2.6, from: [0, 80], draw: (t) => { c.fillStyle = '#eceae3'; c.fillRect(0, 0, W, H); [['looter', 130], ['mechanic', 315], ['me', 500], ['medic', 685], ['sniper', 870]].forEach(([w, x]) => bust(w, x, 490, 1, 'shock', t)); } },
-    ], talks: [{ x: 200, y: 112, text: '치직… 듣는 사람이…\n있다면…', at: 0.7 }, { x: 832, y: 170, text: '백신은 있다...\n시부레', at: 1.8 }, { x: 500, y: 372, text: '백신?!', at: 3.1, size: 32 }] },
+    ], talks: [{ x: 200, y: 112, text: '치직… 듣는 사람이…\n있다면…', at: 0.7 }, { x: 832, y: 170, text: '백신은 있다...', at: 1.8 }, { x: 500, y: 372, text: '백신?!', at: 3.1, size: 32 }] },
 
     { panels: [{ p: rect(20, 20, 960, 560), at: 0, from: [0, 40], draw: (t) => {
       c.fillStyle = grad(0, 430, '#d8ccb2', '#eee8d8'); c.fillRect(0, 0, W, H); fill('#faf6ea', () => c.arc(500, 400, 78, 0, TAU)); skyline(430, '#a3978a', 5, 130); skyline(445, '#847a70', 17, 60);
@@ -269,16 +269,21 @@ window.LBStory = (() => {
   function play(names, done, onPage = () => {}) {
     if (open) return; open = true;
     const list = pages(names), box = document.createElement('div'), cv = document.createElement('canvas'), bar = document.createElement('div'), skip = document.createElement('button');
-    box.id = 'story'; box.style.cssText = 'position:fixed;inset:0;z-index:30;background:#0b0a0c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer';
+    box.id = 'story'; box.style.cssText = 'position:fixed;inset:0;z-index:30;background:#0b0a0c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer;opacity:0';
     bar.style.cssText = 'display:flex;gap:18px;align-items:center;color:#b8b2a2;font-size:14px'; skip.textContent = '건너뛰기 (Esc)';
     skip.style.cssText = 'background:none;border:1px solid #4a4c52;color:#cfc9b8;border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer';
     const hint = document.createElement('span'); bar.append(hint, skip); box.append(cv, bar); document.body.appendChild(box);
     c = cv.getContext('2d');
-    let i = 0, t0 = performance.now(), real0 = t0, raf = 0;
+    // 게임 화면이 스르륵 어두워지고(FADE 앞쪽), 이어서 만화가 떠오른다(뒤쪽)
+    const FADE = 2400, born = performance.now();
+    cv.style.opacity = bar.style.opacity = 0;
+    const ease = (q) => { q = Math.max(0, Math.min(1, q)); return q * q * (3 - 2 * q); };
+    let i = 0, t0 = born + FADE * 0.05, real0 = t0, raf = 0, shown = false;
     const size = () => { const k = Math.min((innerWidth - 24) / W, (innerHeight - 76) / H), d = Math.min(devicePixelRatio || 1, 2); cv.width = W * k * d; cv.height = H * k * d; cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px'; c.setTransform(k * d, 0, 0, k * d, 0, 0); };
     const end = () => { cancelAnimationFrame(raf); removeEventListener('keydown', key, true); removeEventListener('resize', size); box.remove(); open = false; done(); };
     const next = () => {
       const now = performance.now(), len = pageLen(list[i]);
+      if (now - born < FADE) return; // 싸우던 손의 클릭으로 첫 쪽이 넘어가지 않게
       if ((now - t0) / 1000 < len) { t0 = now - len * 1000; return; } // 아직 나오는 중이면 한 번에 다 보여 준다
       if (++i >= list.length) { end(); return; }
       t0 = real0 = now; onPage(i);
@@ -286,7 +291,9 @@ window.LBStory = (() => {
     const key = (e) => { e.stopPropagation(); e.preventDefault(); if (e.repeat) return; if (e.code === 'Escape') end(); else if (['Space', 'Enter', 'ArrowRight'].includes(e.code)) next(); };
     addEventListener('keydown', key, true); addEventListener('resize', size); box.onclick = next; skip.onclick = (e) => { e.stopPropagation(); end(); };
     size(); onPage(0);
-    const frame = (now) => { hint.textContent = `클릭 또는 Space: 다음  (${i + 1} / ${list.length})`; drawPage(list[i], Math.max(0, (now - t0) / 1000), Math.max(0, (now - real0) / 1000)); raf = requestAnimationFrame(frame); };
+    const frame = (now) => {
+      if (!shown) { const q = (now - born) / FADE; box.style.opacity = ease(q / 0.65); cv.style.opacity = bar.style.opacity = ease((q - 0.25) / 0.75); shown = q >= 1; }
+      hint.textContent = `클릭 또는 Space: 다음  (${i + 1} / ${list.length})`; drawPage(list[i], Math.max(0, (now - t0) / 1000), Math.max(0, (now - real0) / 1000)); raf = requestAnimationFrame(frame); };
     raf = requestAnimationFrame(frame);
   }
   return { play, get open() { return open; } };

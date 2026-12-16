@@ -498,8 +498,8 @@
   }
 
   // ---------- 사격 ----------
-  // 가진 총 전부에 최대치의 share만큼 채운다 (탄약 상자 30%, 보급 상자 100%). 예비 탄약을 더 사 뒀으면 그대로 둔다
-  const AMMO_GUNS = [...WEAPON_ORDER.slice(1), 'sniper'], ITEM_SHARE = 0.3;
+  // 가진 총 전부에 최대치의 share만큼 채운다 (탄약 상자 10%, 보급 상자 100%). 예비 탄약을 더 사 뒀으면 그대로 둔다
+  const AMMO_GUNS = [...WEAPON_ORDER.slice(1), 'sniper'], ITEM_SHARE = 0.1, KIT_SHARE = 0.3; // 주운 탄약·구급상자 / 상점 구급상자와 보급 상자의 체력
   function addAmmo(e, share) {
     for (const k of AMMO_GUNS) if (e.owned[k]) { const w = WEAPONS[k]; e.reserve[k] = Math.max(e.reserve[k], Math.min(w.ammoAmt, e.reserve[k] + Math.round((w.mag + w.ammoAmt) * share))); }
   }
@@ -1086,7 +1086,7 @@
   function findHunt(a) {
     let best = null, bd = Infinity;
     for (const z of zombies) {
-      if (z.dead || z.type !== 'wrecker' || (a.skip === z && a.skipT > 0)) continue;
+      if (z.dead || z.type !== 'wrecker' || skipped(a, z)) continue;
       const d = dist(z.x, z.y, player.x, player.y); if (d > (z.aim ? 1500 : 900)) continue;
       const v = dist(z.x, z.y, a.x, a.y) - (z.aim ? 500 : 0) - (a.hunt === z ? 150 : 0);
       if (v < bd) { bd = v; best = z; }
@@ -1124,7 +1124,7 @@
     a.lootT = 0.4;
     let best = null, bv = 0;
     if (a.hp > a.maxHp * (a.trip ? 0.3 : 0.5)) for (const t of [...survivors, ...pickups]) {
-      if (t.dead || t.joined || (a.skip === t && a.skipT > 0) || allies.some((o) => o !== a && o.trip === t)) continue;
+      if (t.dead || t.joined || skipped(a, t) || allies.some((o) => o !== a && o.trip === t)) continue;
       const base = lootValue(a, t); if (base <= 0) continue;
       const v = base + 2500 - dist(a.x, a.y, t.x, t.y) * 0.5 + (a.trip === t ? 300 : 0);
       if (v > bv) { bv = v; best = t; }
@@ -1140,7 +1140,7 @@
     const t = a.trip, d = dist(a.x, a.y, t.x, t.y);
     if (d < TILE * 1.5 && walkClear(a.x, a.y, t.x, t.y)) return [(t.x - a.x) / (d || 1), (t.y - a.y) / (d || 1)];
     const dir = stepDir(a, a.field);
-    if (!dir) { a.skip = t; a.skipT = 6; a.trip = null; } // 갈 수 없으면 잠시 제외
+    if (!dir) { skipIt(a, t, 6); a.trip = null; } // 갈 수 없으면 잠시 제외
     return dir;
   }
   function randomSpot(minD, ok) { // 걸어서 갈 수 있는 무작위 위치
@@ -1250,6 +1250,9 @@
     else { a.reserve[buy.k] += WEAPONS[buy.k].ammoAmt; floatText(a.x, a.y - 30, WEAPONS[buy.k].name + ' 탄약 구매', '#8fd0ff', 13); }
   }
   // ---------- 정비공의 건설: 첫 터렛 → Lv2 → 앞쪽 벽 4칸 → Lv3 → 벽 한 바퀴 → 업그레이드 → 다음 터렛 (자기 돈으로) ----------
+  // 잠시 제외할 대상들. 하나만 기억하면 갈 수 없는 두 곳을 번갈아 고르느라 다른 일을 못 한다
+  function skipIt(a, t, sec) { a.skips = (a.skips || []).filter((q) => q.until > elapsed && q.t !== t); a.skips.push({ t, x: t.x, y: t.y, until: elapsed + sec }); }
+  const skipped = (a, t) => !!a.skips && a.skips.some((q) => q.until > elapsed && (q.t === t || (q.x === t.x && q.y === t.y)));
   const buildMoney = (a) => a.cash - (a.hp < a.maxHp * 0.8 ? MEDKIT : 0);
   const nearBase = (t) => !t.dead && dist(t.x, t.y, player.x, player.y) < JOB_LEASH;
   const turretGoal = () => Math.min(6, 2 + Math.floor(wave / 5)); // 정비공이 채우려는 터렛 수 (내가 세운 것 포함)
@@ -1290,7 +1293,7 @@
   function buildPlan(a) {
     const money = buildMoney(a), near = structures.filter(nearBase), tur = near.filter((t) => isTurret(t.type));
     const job = (type, c) => ({ build: type, cx: c.cx, cy: c.cy, x: (c.cx + 0.5) * TILE, y: (c.cy + 0.5) * TILE, hp: 1, maxHp: 1 });
-    const skip = (g) => a.skip && a.skipT > 0 && a.skip.x === g.x && a.skip.y === g.y;
+    const skip = (g) => skipped(a, g);
     const low = Math.min(...tur.map((t) => t.lvl)), type = tur.filter((t) => t.type === 'cannon').length * 2 + 2 <= tur.filter((t) => t.type === 'mg').length ? 'cannon' : 'mg';
     const ring = (early) => { // Lv2가 된 터렛부터, 많이 싸우는 순서로 둘레를 감싼다. early면 Lv2는 좀비가 오는 쪽 4칸까지만
       if (money < BUILD.barricade.price) return null;
@@ -1324,11 +1327,11 @@
   // 직업이 찾아갈 대상 (의사: 가장 많이 다친 사람, 정비공: 고치거나 업그레이드할 설치물)
   function findGoal(a) {
     let best = null, bs = 0;
-    const rate = (t, v) => { if (v <= 0 || dist(t.x, t.y, player.x, player.y) > JOB_LEASH || (a.skip === t && a.skipT > 0)) return; v -= dist(a.x, a.y, t.x, t.y) / 4000; if (v > bs) { bs = v; best = t; } };
+    const rate = (t, v) => { if (v <= 0 || dist(t.x, t.y, player.x, player.y) > JOB_LEASH || skipped(a, t)) return; v -= dist(a.x, a.y, t.x, t.y) / 4000; if (v > bs) { bs = v; best = t; } };
     if (a.job === 'medic') for (const t of humans()) { if (t !== a && t.hp < t.maxHp * 0.95) rate(t, 1.3 - t.hp / t.maxHp); }
     if (a.job === 'mechanic') {
-      for (const t of structures) { const hurt = 1 - t.hp / t.maxHp; if (!t.dead && hurt > 0.02) rate(t, hurt + (t.type === 'barricade' ? 0.3 : 0.6 + Math.min(0.3, (t.busy || 0) / 50))); }
-      if (bs < 0.75) { a.plan = buildPlan(a); if (a.plan) best = a.plan; } // 많이 부서진 것부터 고치고, 아니면 짓거나 올린다
+      for (const t of structures) { const hurt = 1 - t.hp / t.maxHp; if (!t.dead && hurt > 0.02) rate(t, hurt + (t.type === 'barricade' ? 0.55 : 0.6 + Math.min(0.3, (t.busy || 0) / 50))); }
+      if (bs < 0.75) { a.plan = buildPlan(a); if (a.plan) best = a.plan; } // 터렛 15%, 벽 20%보다 더 부서졌으면 고치기가 먼저. 아니면 짓거나 올리고, 할 게 없으면 작은 흠집도 고친다
     }
     return best;
   }
@@ -1346,7 +1349,7 @@
     }
     return out;
   }
-  const canWork = (a, g) => dist(a.x, a.y, g.x, g.y) <= WORK_RANGE || (a.field && a.fieldKey === jobKey(g) && a.fieldN === flowN && a.field[idx(Math.floor(a.x / TILE), Math.floor(a.y / TILE))] === 0);
+  const canWork = (a, g) => dist(a.x, a.y, g.x, g.y) <= WORK_RANGE || (a.field && a.fieldKey === jobKey(g) && a.field[idx(Math.floor(a.x / TILE), Math.floor(a.y / TILE))] === 0);
   function doJob(a, dt) { // 대상 옆에서 일하기
     const g = a.goal;
     if (a.job === 'medic') { if (a.workT <= 0 && dist(a.x, a.y, g.x, g.y) < HEAL_RANGE) heal(a, g); return; }
@@ -1354,7 +1357,7 @@
     if (g.build) {
       const cost = buildPrice(g.build);
       a.goal = null; a.jobT = 0.35;
-      if (a.cash < cost || !canBuild(g.build, g.cx, g.cy, a)) { a.skip = g; a.skipT = 3; return; }
+      if (a.cash < cost || !canBuild(g.build, g.cx, g.cy, a)) { skipIt(a, g, 3); return; }
       a.cash -= cost; addStruct(g.build, g.cx, g.cy, a); gainXp(a, g.build === 'barricade' ? 2 : 12); sfx.place();
       if (g.build !== 'barricade') say(a, 'build', `${BUILD[g.build].name}을 세웠어요!`, 15);
       return;
@@ -1395,7 +1398,7 @@
     fitHp(a);
     a.hitT -= dt; a.inv -= dt; a.pain *= Math.exp(-dt / 40); // pain: 최근에 얼마나 맞았는지
     if (a.down) return;
-    a.fireT -= dt; a.thinkT -= dt; a.shopT -= dt; a.selfT -= dt; a.workT -= dt; a.jobT -= dt; a.skipT -= dt;
+    a.fireT -= dt; a.thinkT -= dt; a.shopT -= dt; a.selfT -= dt; a.workT -= dt; a.jobT -= dt;
     if (a.reloadT > 0) {
       a.reloadT -= dt;
       if (a.reloadT <= 0) { const k = a.weapon, n = Math.min(WEAPONS[k].mag - a.mag[k], a.reserve[k]); a.reloadT = 0; a.mag[k] += n; a.reserve[k] -= n; }
@@ -1452,14 +1455,14 @@
         const key = jobKey(g);
         if (g !== player && (a.fieldKey !== key || a.fieldN !== flowN) && (a.fieldKey !== key || !(a.fieldT > elapsed))) { a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, a.job === 'medic' ? [g] : workSpots(g), true); a.fieldKey = key; a.fieldN = flowN; a.fieldT = elapsed + 0.5; }
         dir = stepDir(a, g === player ? followFlow : a.field);
-        if (!dir && !(a.job === 'mechanic' && canWork(a, g))) { a.skip = g; a.skipT = 5; a.goal = null; } // 갈 수 없는 대상은 잠시 제외
+        if (!dir && (g === player || a.fieldN === flowN) && !(a.job === 'mechanic' && canWork(a, g))) { skipIt(a, g, 5); a.goal = null; } // 갈 수 없는 대상은 잠시 제외
       }
     } else if (a.hunt) { // 쏠 수 있는 자리까지 다가가서 멈춘다
       const h = a.hunt;
       if (dist(a.x, a.y, h.x, h.y) > sight(a) * 0.85 || !los(a.x, a.y, h.x, h.y)) {
         const key = 'h' + Math.floor(h.x / TILE) + ',' + Math.floor(h.y / TILE);
         if ((a.fieldKey !== key || a.fieldN !== flowN) && !(a.fieldT > elapsed)) { a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [h], true); a.fieldKey = key; a.fieldN = flowN; a.fieldT = elapsed + 0.5; }
-        if (a.fieldKey[0] === 'h') { dir = stepDir(a, a.field); if (!dir) { a.skip = h; a.skipT = 4; a.hunt = null; } }
+        if (a.fieldKey[0] === 'h') { dir = stepDir(a, a.field); if (!dir) { skipIt(a, h, 4); a.hunt = null; } }
       }
     } else if (a.follow && (!danger || dp > 650)) dir = stepDir(a, followFlow);
     if (danger && !dir && !busy) {
@@ -1634,7 +1637,7 @@
     const g4 = sec('생존');
     const dirty = MAP.decalCount() > 0;
     item(g4, '길 청소', CLEAN_COST, dirty ? '맵 전체의 피와 그을음을 모두 지움' : '지금은 길이 깨끗해요', dirty && cash >= CLEAN_COST, () => { cash -= CLEAN_COST; MAP.clearDecals(); particles = []; shopNote = '길을 깨끗이 청소했어요'; sfx.buy(); renderShop(); });
-    item(g4, '구급상자', 150, `체력 +${Math.round(Math.max(50, player.maxHp * ITEM_SHARE))} 회복 (최대 체력의 30%)`, cash >= 150 && player.hp < player.maxHp, () => { cash -= 150; player.hp = Math.min(player.maxHp, player.hp + Math.max(50, player.maxHp * ITEM_SHARE)); sfx.buy(); renderShop(); });
+    item(g4, '구급상자', 150, `체력 +${Math.round(Math.max(50, player.maxHp * KIT_SHARE))} 회복 (최대 체력의 30%)`, cash >= 150 && player.hp < player.maxHp, () => { cash -= 150; player.hp = Math.min(player.maxHp, player.hp + Math.max(50, player.maxHp * KIT_SHARE)); sfx.buy(); renderShop(); });
     const hpPrice = 400 + maxHpBuys * 300;
     item(g4, '방탄 조끼', hpPrice, `최대 체력 +25 (현재 ${player.maxHp})`, cash >= hpPrice, () => { cash -= hpPrice; maxHpBuys++; player.maxHp += 25; player.hp += 25; sfx.buy(); renderShop(); });
   }
@@ -1644,7 +1647,7 @@
     sniper: ['우리 중 가장 강해요. 저격총은 좀비 3마리를 뚫고, 방패도 뚫어요.', '표식: 위험한 좀비가 6초 동안 모두에게 피해를 30% 더 받아요.', '위급한 사람에게 붙은 좀비부터 쏘고, 파괴자는 찾아가서 잡아요.', '은신: 5초 동안 좀비가 못 보고, 첫 발은 4배 피해로 기습해요.', '돈: 저격총 강화(끝없이) · 방탄복 · 구급상자 · 탄약', '레벨업: 피해, 사거리, 은신 시간'],
     medic: ['싸움보다 치료가 먼저예요. 다친 사람을 찾아가 1초마다 치료해요.', '많이 다쳤을 때만 자기부터 치료하며 피해요.', '무기: 권총 · 돈: 방탄복, 구급상자', '레벨업: 치료량이 크게 늘어요'],
     mechanic: ['자기 돈으로 터렛을 세우고 업그레이드해요.', 'Lv2부터 둘레를 바리케이드로 감싸고, 부서진 것은 무료로 고쳐요.', '자기가 세운 터렛이 번 돈은 다음 건설에 써요.', '무기: 권총 · 돈: 건설과 업그레이드, 방탄복, 구급상자', '레벨업: 수리 속도, 업그레이드 할인'],
-    looter: ['보급 상자, 동료 부활 키트, 떨어진 아이템을 주워 와요.', '아직 못 만난 생존자가 있으면 찾아가 데려와요.', '좀비가 다른 사람을 먼저 쫓고, 위험하면 5초 동안 은신해요.', '무기: 권총(공격력 60%) · 돈: 방탄복, 구급상자', '레벨업: 이동 속도'],
+    looter: ['보급 상자, 동료 부활 키트, 떨어진 아이템을 주워 와요.', '민재가 주운 탄약·구급상자는 모두가 10%씩 받아요. 다른 사람이 주우면 그 사람만 받아요.', '아직 못 만난 생존자가 있으면 찾아가 데려와요.', '좀비가 다른 사람을 먼저 쫓고, 위험하면 5초 동안 은신해요.', '무기: 권총(공격력 60%) · 돈: 방탄복, 구급상자', '레벨업: 이동 속도'],
   };
   function portrait(draw, scale) {
     const c = document.createElement('canvas'), keep = ctx; c.width = c.height = 112;
@@ -1685,17 +1688,17 @@
   document.querySelectorAll('#codex-tabs button').forEach((b) => b.onclick = () => { codexTab = b.dataset.k; renderCodex(); });
 
   // ================= 업데이트 =================
-  // 누가 줍든 서 있는 모두에게 적용된다. 쓰러진 동료가 떨군 돈만 똑같이 나눈다
+  // 탄약·구급상자: 약탈꾼이 주우면 서 있는 모두, 다른 사람이 주우면 그 사람만. 보급 상자와 떨어진 돈은 누가 줍든 모두
   function collect(p, who) {
     p.dead = true; if (who === player || canPlay('loot', 200)) sfx.pickup();
-    const team = [player, ...standing()], gold = (e, n) => { if (e === player) cash += n; else e.cash += n; };
-    const heal30 = (e) => { const n = Math.min(e.maxHp - e.hp, e.maxHp * ITEM_SHARE); e.hp += n; return n; }; // 각자 최대 체력의 30%
+    const team = [player, ...standing()], share = who.job === 'looter', eat = share ? team : [who], gold = (e, n) => { if (e === player) cash += n; else e.cash += n; };
+    const mend = (e, q) => { const n = Math.min(e.maxHp - e.hp, e.maxHp * q); e.hp += n; return n; }, pct = Math.round(ITEM_SHARE * 100);
     let text = '', color = '#ffd54a';
-    if (p.type === 'hp') { for (const e of team) { const n = heal30(e); if (n >= 1) floatText(e.x, e.y - 30, '+' + Math.ceil(n), '#ff7a8a', 13); } text = '모두 체력 +30%'; color = '#ff7a8a'; }
+    if (p.type === 'hp') { for (const e of eat) { const n = mend(e, ITEM_SHARE); if (n >= 1) floatText(e.x, e.y - 30, '+' + Math.ceil(n), '#ff7a8a', 13); } text = `${share ? '모두 ' : ''}체력 +${pct}%`; color = '#ff7a8a'; }
     else if (p.type === 'cash') { const n = Math.floor(p.amt / team.length); for (const e of team) gold(e, n); text = team.length > 1 ? `모두 +$${fmt(n)}` : `+$${fmt(n)}`; color = '#9fe68a'; }
-    else if (p.type === 'supply') { const m = 200 + wave * 40; for (const e of team) { gold(e, m); heal30(e); addAmmo(e, 1); } text = `보급! 모두 +$${fmt(m)} · 탄약 · 체력`; sfx.buy(); }
+    else if (p.type === 'supply') { const m = 200 + wave * 40; for (const e of team) { gold(e, m); mend(e, KIT_SHARE); addAmmo(e, 1); } text = `보급! 모두 +$${fmt(m)} · 탄약 · 체력`; sfx.buy(); }
     else if (p.type === 'kit') { hasKit = true; text = '동료 부활 키트'; msg = { text: '동료 부활 키트 획득! 쓰러진 동료 옆에서 E', t: 3 }; }
-    else { for (const e of team) addAmmo(e, ITEM_SHARE); text = '모두 탄약 +30%'; }
+    else { for (const e of eat) addAmmo(e, ITEM_SHARE); text = `${share ? '모두 ' : ''}탄약 +${pct}%`; }
     floatText(p.x, p.y - 18, text, color, 16);
     if (who === player) return;
     gainXp(who, p.type === 'supply' || p.type === 'kit' ? 10 : 3);
@@ -2318,6 +2321,7 @@
     if (storyOn) { requestAnimationFrame(loop); return; }
     if (state === 'play' && !paused && !shopOpen && !codexOpen) update(dt);
     if (!paused && !shopOpen && !codexOpen) updateFx(dt);
+    if (storyOn) { requestAnimationFrame(loop); return; } // 방금 이야기가 시작됐으면 마지막 전투 화면을 남겨 두고 만화가 그 위로 스며든다
     if (shopOpen) $('shop-cash').textContent = '$ ' + fmt(cash);
     drawWorld(now);
     drawHUD(now);
