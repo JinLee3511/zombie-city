@@ -101,8 +101,8 @@
   const BUILD = {
     barricade: { name: '바리케이드', price: 60,   hp: 380, upg: 50, desc: '길을 막는 벽 · 마우스로 가리키고 E로 무한 업그레이드 (단축키 F)' },
     mine:      { name: '지뢰',       price: 100,  desc: '밟으면 큰 폭발 (단축키 G)' },
-    mg:        { name: '기관총 터렛', price: 500,  hp: 450, range: 340, rate: 0.13, dmg: 16, upg: 400, desc: '자동 조준 연사 · E로 무한 업그레이드, T 수리, X 철거' },
-    cannon:    { name: '캐논 터렛',  price: 1400, hp: 630, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: 900, desc: '느리지만 광역 폭발 포탄' },
+    mg:        { name: '기관총 터렛', price: 500,  hp: 450, range: 340, rate: 0.13, dmg: 20, upg: 400, desc: '자동 조준 연사 · E로 무한 업그레이드, T 수리, X 철거' },
+    cannon:    { name: '캐논 터렛',  price: 1400, hp: 630, range: 430, rate: 1.3, dmg: 150, splash: 85, upg: 900, desc: '느리지만 광역 폭발 포탄' },
   };
   const ZT = {
     walker:  { hp: 70,   speed: [50, 72],   r: 14, dmg: 10, reward: 10,  body: '#5f7a4e', shirt: ['#4a4f6a', '#6a4a3a', '#5a5a5a', '#3f5a5a'] },
