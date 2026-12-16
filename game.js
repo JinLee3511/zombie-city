@@ -808,16 +808,26 @@
     }
     mines = mines.filter((m) => !m.dead);
   }
-  function nearestStruct() {
-    let bs = null, bd = 75;
-    for (const s of structures) { const d = dist(s.x, s.y, player.x, player.y); if (d < bd) { bd = d; bs = s; } }
-    return bs;
+  // 손이 닿는 설치물 고르기. 터렛은 바리케이드 한 겹 너머까지 닿는다.
+  // 마우스로 가리킨 것이 먼저이고, 아니면 그 일이 필요한 것 중 터렛 → 바리케이드, 가까운 순서
+  const REACH = 75, TURRET_REACH = 115;
+  function pickStruct(ok, nearest = false) {
+    let best = null, bv = Infinity;
+    for (const s of structures) {
+      const d = dist(s.x, s.y, player.x, player.y), wall = s.type === 'barricade';
+      if (s.dead || d > (wall ? REACH : TURRET_REACH) || !ok(s)) continue;
+      const hover = Math.abs(mouse.wx - s.x) < TILE / 2 && Math.abs(mouse.wy - s.y) < TILE / 2;
+      const v = hover ? -1 : d + (wall && !nearest ? 1000 : 0);
+      if (v < bv) { bv = v; best = s; }
+    }
+    return best;
   }
+  const upgradeTarget = () => pickStruct((s) => !!upgradeInfo(s)), repairTarget = () => pickStruct((s) => !!repairInfo(s)), razeTarget = () => pickStruct(() => true, true);
   const upgradeInfo = (s) => (s && s.type !== 'barricade' && s.lvl < 3 ? { cost: BUILD[s.type].upg[s.lvl - 1], label: `업그레이드 Lv${s.lvl}→${s.lvl + 1}` } : null);
   const repairInfo = (s) => (s && s.hp < s.maxHp ? { cost: s.type === 'barricade' ? 25 : REPAIR_COST, label: '수리' } : null);
   function pay(cost) { if (cash >= cost) { cash -= cost; return true; } sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; return false; }
   function repair() { // T: 수리만
-    const s = nearestStruct(), c = repairInfo(s);
+    const s = repairTarget(), c = repairInfo(s);
     if (!c || !pay(c.cost)) return;
     s.hp = s.maxHp; floatText(s.x, s.y - 30, '수리 완료', '#9fe68a', 15); sfx.buy();
   }
@@ -825,8 +835,8 @@
   const refund = (s) => Math.floor((BUILD[s.type].price + (BUILD[s.type].upg || []).slice(0, s.lvl - 1).reduce((a, b) => a + b, 0)) * 0.5 * Math.max(0, s.hp / s.maxHp));
   let razing = null; // { s, t } 한 번 누른 설치물
   function demolish() {
-    const s = razing && !razing.s.dead && razing.t > elapsed && dist(razing.s.x, razing.s.y, player.x, player.y) < 75 ? razing.s : null;
-    if (!s) { const n = nearestStruct(); razing = n ? { s: n, t: elapsed + 2.5 } : null; return; }
+    const s = razing && !razing.s.dead && razing.t > elapsed && dist(razing.s.x, razing.s.y, player.x, player.y) < TURRET_REACH ? razing.s : null;
+    if (!s) { const n = razeTarget(); razing = n ? { s: n, t: elapsed + 2.5 } : null; return; }
     const back = refund(s); razing = null; cash += back;
     s.dead = true; structAt[s.i] = null; structures = structures.filter((o) => o !== s); flowDirty = true; flowN++;
     for (let i = 0; i < 12; i++) part(s.x, s.y, rand(-140, 140), rand(-140, 140), 0.5, 4, '#8a8578', 4);
@@ -835,7 +845,7 @@
   function interact() {
     const body = nearestBody();
     if (body) { if (hasKit) reviveAlly(body); else { sfx.nope(); msg = { text: '동료 부활 키트가 필요해요 — 도시에서 찾을 수 있어요', t: 2 }; } return; }
-    const s = nearestStruct(), c = upgradeInfo(s);
+    const s = upgradeTarget(), c = upgradeInfo(s);
     if (!c) { repair(); return; } // 더 올릴 게 없으면 E로도 수리
     if (!pay(c.cost)) return;
     s.lvl++; s.maxHp = s.hp = turretStats(s).maxHp; floatText(s.x, s.y - 30, 'LEVEL ' + s.lvl, '#ffd54a', 18);
@@ -1157,10 +1167,21 @@
     const n = Math.min(t.maxHp - t.hp, healAmt(a)); t.hp += n; a.workT = 1; gainXp(a, n / HEAL);
     floatText(t.x, t.y - 24, '+' + Math.ceil(n), '#7fffa8', 13); rings.push({ x: t.x, y: t.y, r: 30, color: '120,255,170', life: 0.4, max: 0.4 });
   }
+  // 정비공이 일할 수 있는 자리: 바로 옆이거나, 바리케이드 한 겹 너머의 빈 칸
+  const jobKey = (g) => Math.floor(g.x / TILE) + ',' + Math.floor(g.y / TILE);
+  function workSpots(g) {
+    const cx = Math.floor(g.x / TILE), cy = Math.floor(g.y / TILE), out = [];
+    for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) {
+      const px = (x + 0.5) * TILE, py = (y + 0.5) * TILE;
+      if (dist(px, py, g.x, g.y) < TURRET_REACH && !blocked(x, y)) out.push({ x: px, y: py });
+    }
+    return out;
+  }
+  const canWork = (a, g) => dist(a.x, a.y, g.x, g.y) <= WORK_RANGE || (a.field && a.fieldKey === jobKey(g) && a.fieldN === flowN && a.field[idx(Math.floor(a.x / TILE), Math.floor(a.y / TILE))] === 0);
   function doJob(a, dt) { // 대상 옆에서 일하기
     const g = a.goal;
     if (a.job === 'medic') { if (a.workT <= 0 && dist(a.x, a.y, g.x, g.y) < HEAL_RANGE) heal(a, g); return; }
-    if (dist(a.x, a.y, g.x, g.y) > WORK_RANGE) return;
+    if (!canWork(a, g)) return;
     if (g.hp < g.maxHp) {
       const n = Math.min(g.maxHp - g.hp, repairRate(a) * dt); g.hp += n; gainXp(a, n / REPAIR_RATE);
       if (a.workT <= 0) { a.workT = 0.3; for (let i = 0; i < 3; i++) part(g.x + rand(-14, 14), g.y + rand(-14, 14), rand(-70, 70), rand(-70, 70), 0.25, 2.5, '#ffd27a', 4, true); }
@@ -1244,11 +1265,11 @@
     const g = a.goal;
     if (a.trip) { dir = stepDir(a, a.field); if (!dir) { a.trip = null; a.tripCd = 6; } }
     else if (g) {
-      if (dist(a.x, a.y, g.x, g.y) > (a.job === 'medic' ? 90 : 72)) {
-        const key = Math.floor(g.x / TILE) + ',' + Math.floor(g.y / TILE);
-        if (g !== player && (a.fieldKey !== key || a.fieldN !== flowN) && (a.fieldKey !== key || !(a.fieldT > elapsed))) { a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [g], true); a.fieldKey = key; a.fieldN = flowN; a.fieldT = elapsed + 0.5; }
+      if (a.job === 'medic' ? dist(a.x, a.y, g.x, g.y) > 90 : !canWork(a, g)) {
+        const key = jobKey(g);
+        if (g !== player && (a.fieldKey !== key || a.fieldN !== flowN) && (a.fieldKey !== key || !(a.fieldT > elapsed))) { a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, a.job === 'medic' ? [g] : workSpots(g), true); a.fieldKey = key; a.fieldN = flowN; a.fieldT = elapsed + 0.5; }
         dir = stepDir(a, g === player ? followFlow : a.field);
-        if (!dir) { a.skip = g; a.skipT = 5; a.goal = null; } // 갈 수 없는 대상은 잠시 제외
+        if (!dir && !(a.job === 'mechanic' && canWork(a, g))) { a.skip = g; a.skipT = 5; a.goal = null; } // 갈 수 없는 대상은 잠시 제외
       }
     } else if (a.hunt) { // 쏠 수 있는 자리까지 다가가서 멈춘다
       const h = a.hunt;
@@ -1775,9 +1796,9 @@
     // E 상호작용 안내
     const body = nearestBody();
     if (body) txt(hasKit ? 'E: 부활' : '동료 부활 키트 필요', body.x, body.y - 48, 14, hasKit ? '#7fffc0' : '#ff8070');
-    const ns = body ? null : nearestStruct(), iu = upgradeInfo(ns), ir = repairInfo(ns);
-    if (iu) txt(`E: ${iu.label} $${iu.cost}`, ns.x, ns.y - (ir ? 58 : 40), 13, cash >= iu.cost ? '#ffd54a' : '#ff8070');
-    if (ir) txt(`T: ${ir.label} $${ir.cost}`, ns.x, ns.y - 40, 13, cash >= ir.cost ? '#9fe68a' : '#ff8070');
+    const us = body ? null : upgradeTarget(), fixS = body ? null : repairTarget(), ns = body ? null : razeTarget(), iu = upgradeInfo(us), ir = repairInfo(fixS);
+    if (iu) txt(`E: ${iu.label} $${iu.cost}`, us.x, us.y - (fixS === us ? 58 : 40), 13, cash >= iu.cost ? '#ffd54a' : '#ff8070');
+    if (ir) txt(`T: ${ir.label} $${ir.cost}`, fixS.x, fixS.y - 40, 13, cash >= ir.cost ? '#9fe68a' : '#ff8070');
     const rz = razing && !razing.s.dead && razing.t > elapsed ? razing.s : null;
     if (rz || ns) { const q = rz || ns; txt(rz ? `X 한 번 더: 철거 (+$${fmt(refund(q))})` : `X: 철거 +$${fmt(refund(q))}`, q.x, q.y + 42, rz ? 14 : 12, rz ? '#ff8070' : 'rgba(255,255,255,0.65)'); }
   }
