@@ -101,8 +101,8 @@
   const BUILD = {
     barricade: { name: '바리케이드', price: 60,   hp: 380, upg: 50, desc: '길을 막는 벽 · 마우스로 가리키고 E로 무한 업그레이드 (단축키 F)' },
     mine:      { name: '지뢰',       price: 100,  desc: '밟으면 큰 폭발 (단축키 G)' },
-    mg:        { name: '기관총 터렛', price: 500,  hp: 400, range: 340, rate: 0.13, dmg: 16, upg: 400, desc: '자동 조준 연사 · E로 무한 업그레이드, T 수리, X 철거' },
-    cannon:    { name: '캐논 터렛',  price: 1400, hp: 560, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: 900, desc: '느리지만 광역 폭발 포탄' },
+    mg:        { name: '기관총 터렛', price: 500,  hp: 450, range: 340, rate: 0.13, dmg: 16, upg: 400, desc: '자동 조준 연사 · E로 무한 업그레이드, T 수리, X 철거' },
+    cannon:    { name: '캐논 터렛',  price: 1400, hp: 630, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: 900, desc: '느리지만 광역 폭발 포탄' },
   };
   const ZT = {
     walker:  { hp: 70,   speed: [50, 72],   r: 14, dmg: 10, reward: 10,  body: '#5f7a4e', shirt: ['#4a4f6a', '#6a4a3a', '#5a5a5a', '#3f5a5a'] },
@@ -1249,7 +1249,7 @@
     if (buy.kit) { const n = Math.min(a.maxHp - a.hp, medkitHeal(a)); a.hp += n; floatText(a.x, a.y - 30, `구급상자 +${Math.round(n)}`, '#ff9aa8', 13); }
     else { a.reserve[buy.k] += WEAPONS[buy.k].ammoAmt; floatText(a.x, a.y - 30, WEAPONS[buy.k].name + ' 탄약 구매', '#8fd0ff', 13); }
   }
-  // ---------- 정비공의 건설: 첫 터렛 → 업그레이드 → 둘레 바리케이드 → 다음 터렛 (자기 돈으로) ----------
+  // ---------- 정비공의 건설: 첫 터렛 → Lv2 → 앞쪽 벽 4칸 → Lv3 → 벽 한 바퀴 → 업그레이드 → 다음 터렛 (자기 돈으로) ----------
   const buildMoney = (a) => a.cash - (a.hp < a.maxHp * 0.8 ? MEDKIT : 0);
   const nearBase = (t) => !t.dead && dist(t.x, t.y, player.x, player.y) < JOB_LEASH;
   const turretGoal = () => Math.min(6, 2 + Math.floor(wave / 5)); // 정비공이 채우려는 터렛 수 (내가 세운 것 포함)
@@ -1292,11 +1292,12 @@
     const job = (type, c) => ({ build: type, cx: c.cx, cy: c.cy, x: (c.cx + 0.5) * TILE, y: (c.cy + 0.5) * TILE, hp: 1, maxHp: 1 });
     const skip = (g) => a.skip && a.skipT > 0 && a.skip.x === g.x && a.skip.y === g.y;
     const low = Math.min(...tur.map((t) => t.lvl)), type = tur.filter((t) => t.type === 'cannon').length * 2 + 2 <= tur.filter((t) => t.type === 'mg').length ? 'cannon' : 'mg';
-    const ring = () => { // Lv2가 된 터렛부터, 많이 싸우는 순서로 둘레를 감싼다
+    const ring = (early) => { // Lv2가 된 터렛부터, 많이 싸우는 순서로 둘레를 감싼다. early면 Lv2는 좀비가 오는 쪽 4칸까지만
       if (money < BUILD.barricade.price) return null;
       for (const t of tur.filter((u) => u.lvl >= 2).sort((p, q) => (q.busy || 0) - (p.busy || 0))) {
         const cx = Math.floor(t.x / TILE), cy = Math.floor(t.y / TILE); let best = null, bd = Infinity;
-        for (const [i, j] of RING) { const g = job('barricade', { cx: cx + i, cy: cy + j }), d = dist(g.x, g.y, a.x, a.y); if (d < bd && !skip(g) && canBuild('barricade', g.cx, g.cy, a)) { bd = d; best = g; } }
+        if (early && t.lvl < 3 && near.filter((b) => b.type === 'barricade' && Math.abs(b.x - t.x) < TILE * 1.5 && Math.abs(b.y - t.y) < TILE * 1.5).length >= 4) continue;
+        for (const [i, j] of RING) { const g = job('barricade', { cx: cx + i, cy: cy + j }), d = dist(g.x, g.y, a.x, a.y) - Math.max(0, ...waveDirs.map((w) => i * Math.cos(w * Math.PI / 4) + j * Math.sin(w * Math.PI / 4))) * TILE * 2; if (d < bd && !skip(g) && canBuild('barricade', g.cx, g.cy, a)) { bd = d; best = g; } }
         if (best) return best;
       }
       return null;
@@ -1304,7 +1305,8 @@
     const more = () => { if (money < buildPrice(type)) return null; const c = turretSite(a, type); return c && !skip(job(type, c)) ? job(type, c) : null; };
     if (!tur.length) return more();
     if (low >= tur.length + 2 && tur.length < turretGoal()) return ring() || more(); // 있는 터렛이 충분히 크면 다음 터렛. 모자라면 돈을 모은다
-    // 업그레이드가 먼저: 많이 싸우고 레벨이 낮은 터렛부터
+    const front = ring(true); if (front) return front; // 벽은 싸니까 Lv2부터 바로 세운다
+    // 그다음 업그레이드: 많이 싸우고 레벨이 낮은 터렛부터
     let pick = null, pv = -1;
     for (const t of tur) { const v = (1 + Math.min(2, (t.busy || 0) / 15)) / t.lvl / t.lvl; if (!skip(t) && v > pv) { pv = v; pick = t; } }
     if (pick && upgCost(a, pick) <= money) return pick;
@@ -1641,7 +1643,7 @@
   const JOB_INFO = {
     sniper: ['우리 중 가장 강해요. 저격총은 좀비 3마리를 뚫고, 방패도 뚫어요.', '표식: 위험한 좀비가 6초 동안 모두에게 피해를 30% 더 받아요.', '위급한 사람에게 붙은 좀비부터 쏘고, 파괴자는 찾아가서 잡아요.', '은신: 5초 동안 좀비가 못 보고, 첫 발은 4배 피해로 기습해요.', '돈: 저격총 강화(끝없이) · 방탄복 · 구급상자 · 탄약', '레벨업: 피해, 사거리, 은신 시간'],
     medic: ['싸움보다 치료가 먼저예요. 다친 사람을 찾아가 1초마다 치료해요.', '많이 다쳤을 때만 자기부터 치료하며 피해요.', '무기: 권총 · 돈: 방탄복, 구급상자', '레벨업: 치료량이 크게 늘어요'],
-    mechanic: ['자기 돈으로 터렛을 세우고 업그레이드부터 해요.', '그다음 둘레를 바리케이드로 감싸고, 부서진 것은 무료로 고쳐요.', '자기가 세운 터렛이 번 돈은 다음 건설에 써요.', '무기: 권총 · 돈: 건설과 업그레이드, 방탄복, 구급상자', '레벨업: 수리 속도, 업그레이드 할인'],
+    mechanic: ['자기 돈으로 터렛을 세우고 업그레이드해요.', 'Lv2부터 둘레를 바리케이드로 감싸고, 부서진 것은 무료로 고쳐요.', '자기가 세운 터렛이 번 돈은 다음 건설에 써요.', '무기: 권총 · 돈: 건설과 업그레이드, 방탄복, 구급상자', '레벨업: 수리 속도, 업그레이드 할인'],
     looter: ['보급 상자, 동료 부활 키트, 떨어진 아이템을 주워 와요.', '아직 못 만난 생존자가 있으면 찾아가 데려와요.', '좀비가 다른 사람을 먼저 쫓고, 위험하면 5초 동안 은신해요.', '무기: 권총(공격력 60%) · 돈: 방탄복, 구급상자', '레벨업: 이동 속도'],
   };
   function portrait(draw, scale) {
