@@ -231,6 +231,37 @@ window.LBMap = (() => {
   // 외곽 펜스
   for (let i = 0; i < MW; i++) for (const [x, y] of [[i, 0], [i, MH - 1], [0, i], [MW - 1, i]]) solid[idx(x, y)] = 5;
 
+  // ---------- 끼는 자리 없애기 ----------
+  // 대각선으로만 맞닿아 틈처럼 보이는데 못 지나가는 곳과, 삼면이 막힌 구석을 만드는 작은 물체를 치운다.
+  // 치울 수 없는 것(건물·물·외곽 펜스)끼리 만든 구석은 잔해로 메운다
+  {
+    const at = new Map(), EASY = [3, 10, 4, 7, 11, 9, 2, 8]; // 먼저 치울 순서: 나무, 바위, 잔해, 건초, 통나무, 울타리, 차량, 컨테이너
+    const types = { tree: 1, rock: 1, rubble: 1, hay: 1, log: 1, fence: 1, car: 1, container: 1 };
+    for (const o of objects) if (types[o.type]) for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) at.set(idx(i, j), o);
+    const gone = new Set();
+    const clear = (cells) => { // 후보 중 가장 치우기 쉬운 것 하나
+      const c = cells.filter((i) => at.has(i)).sort((a, b) => EASY.indexOf(solid[a]) - EASY.indexOf(solid[b]))[0];
+      if (c === undefined) return false;
+      const o = at.get(c); gone.add(o);
+      for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) { solid[idx(i, j)] = 0; at.delete(idx(i, j)); }
+      return true;
+    };
+    for (let pass = 0, changed = true; changed && pass < 30; pass++) {
+      changed = false;
+      for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+        const a = idx(x, y), b = a + 1, c = a + MW, d = c + 1;
+        if (solid[a] && solid[d] && !solid[b] && !solid[c]) changed = clear([a, d]) || changed;
+        else if (solid[b] && solid[c] && !solid[a] && !solid[d]) changed = clear([b, c]) || changed;
+        if (solid[a]) continue;
+        const wall = [a + 1, a - 1, a + MW, a - MW].filter((i) => solid[i]);
+        if (wall.length < 3) continue;
+        if (!clear(wall)) { block(x, y, 1, 1, 4); add('rubble', x, y, 1, 1); }
+        changed = true;
+      }
+    }
+    for (let i = objects.length - 1; i >= 0; i--) if (gone.has(objects[i])) objects.splice(i, 1);
+  }
+
   // ================= 배경 조각(청크) 렌더 =================
   const CT = 16, CPX = CT * TILE, CN = MW / CT, MAX_CHUNKS = 24;
   const ORDER = ['pond', 'fence', 'log', 'rock', 'rubble', 'hay', 'car', 'container', 'building', 'silo', 'tree'];

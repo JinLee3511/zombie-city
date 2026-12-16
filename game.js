@@ -993,7 +993,10 @@
     if (!scout(a) && a.tripCd <= 0 && a.hp > a.maxHp * 0.7 && player.hp > player.maxHp * 0.6) startTrip(a);
   }
   let jobBag = [];
-  function nextJob() { if (!jobBag.length) jobBag = Object.keys(JOBS).sort(() => Math.random() - 0.5); return jobBag.pop(); } // 세 명마다 직업이 한 번씩
+  function nextJob() { // 세 명마다 직업이 한 번씩. 순서는 모두 같은 확률로 섞는다
+    if (!jobBag.length) { jobBag = Object.keys(JOBS); for (let i = jobBag.length - 1; i > 0; i--) { const j = randi(0, i); [jobBag[i], jobBag[j]] = [jobBag[j], jobBag[i]]; } }
+    return jobBag.pop();
+  }
   function randomSpot(minD, ok) { // 걸어서 갈 수 있는 무작위 위치
     for (let i = 0; i < 3000; i++) {
       const cx = randi(2, MW - 3), cy = randi(2, MH - 3), c = idx(cx, cy), x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
@@ -1914,14 +1917,19 @@
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(x + camX * s, y + camY * s, VW * s, VH * s);
     for (const st of structures) { ctx.fillStyle = st.type === 'barricade' ? '#b08a50' : '#60c0ff'; ctx.fillRect(x + st.x * s - 1.5, y + st.y * s - 1.5, 3, 3); }
     for (const z of zombies) { if (!isExplored(z.x, z.y)) continue; ctx.fillStyle = z.type === 'boss' ? '#ff00ff' : '#ff3a2a'; const r = z.type === 'boss' ? 4 : 2; ctx.fillRect(x + z.x * s - r / 2, y + z.y * s - r / 2, r, r); }
-    // 동료·생존자와 동료가 떨군 돈은 일부러 표시하지 않는다
+    // 서 있는 동료·생존자와 동료가 떨군 돈은 일부러 표시하지 않는다. 쓰러진 동료는 아래에서 X로 표시한다
     for (const p of pickups) { if (p.type === 'supply') { const q = 3 + Math.sin(p.t * 6); ctx.fillStyle = '#ff9a3a'; ctx.fillRect(x + p.x * s - q, y + p.y * s - q, q * 2, q * 2); continue; } if (p.type === 'cash' || !isExplored(p.x, p.y)) continue; if (p.type === 'kit') { ctx.fillStyle = '#3fffb0'; ctx.fillRect(x + p.x * s - 2.5, y + p.y * s - 2.5, 5, 5); continue; } ctx.fillStyle = '#ffd54a'; ctx.fillRect(x + p.x * s - 1, y + p.y * s - 1, 2, 2); }
+    for (const a of allies) if (a.down) { // 안 가 본 곳이어도 부활시킬 때까지 남는다
+      const px = x + a.x * s, py = y + a.y * s;
+      for (const [c, w] of [['#000', 4.5], ['#ff5a4a', 2.2]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(px - 4, py - 4); ctx.lineTo(px + 4, py + 4); ctx.moveTo(px + 4, py - 4); ctx.lineTo(px - 4, py + 4); ctx.stroke(); }
+    }
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + player.x * s, y + player.y * s, 3, 0, Math.PI * 2); ctx.fill();
     txt(MAP.regionName(player.x, player.y), x + size / 2, y + size + 18, 14, '#e8d9a0');
     txt(`탐험 ${Math.floor(exploredN / (MW * MH) * 100)}%`, x + size / 2, y + size + 36, 11, 'rgba(255,255,255,0.6)', 'center', 600);
     let ny = y + size + 58;
     const line = (t, c) => { txt(t, cssW - 18, ny, 12, c, 'right'); ny += 19; };
     if (phase === 'fight' && waveDirs.length && (toSpawn > 0 || bossQueue > 0)) line(`좀비가 오는 방향: ${dirNames()}`, '#ff9a8a');
+    for (const a of allies) if (a.down) line(`✕ ${a.name} 쓰러진 곳: ${dirFrom(a.x, a.y)} ${MAP.regionName(a.x, a.y)}`, '#ff8a7a');
     for (const v of survivors) line(`구조 신호: ${MAP.regionName(v.x, v.y)}`, '#8fd0ff');
     for (const p of pickups) if (p.type === 'supply') line(`보급 상자: ${dirFrom(p.x, p.y)} ${Math.ceil(p.exp - p.t)}초`, '#ffb060');
     if (codexNew) { ctx.globalAlpha = Math.min(1, codexNew.t * 2); txt('도감 추가: ' + codexNew.names.join(', '), cssW - 18, ny, 12, '#ffd54a', 'right'); ctx.globalAlpha = 1; }
