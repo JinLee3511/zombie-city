@@ -33,20 +33,11 @@
     #title .card, #over .card { max-height: calc(100vh - 30px); overflow: auto; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
     .lbl { font-size: 13px; color: #9a9483; letter-spacing: 1px; width: 52px; }
-    #diff-select { display: flex; gap: 8px; }
-    .diff { background: #23252b; border: 2px solid #3a3c42; color: #cfc9b8; border-radius: 10px; padding: 8px 18px; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }
-    .diff[data-k="easy"].on { border-color: #7fdc6a; color: #7fdc6a; background: rgba(127,220,106,.1); }
-    .diff[data-k="normal"].on { border-color: #ffd54a; color: #ffd54a; background: rgba(255,213,74,.1); }
-    .diff[data-k="hard"].on { border-color: #ff6a5a; color: #ff6a5a; background: rgba(255,106,90,.1); }
-    #diff-desc { font-size: 13px; color: #a8a392; margin: 2px 0 0 62px; }
     #player-name { background: #23252b; border: 1px solid #3a3c42; color: #fff; border-radius: 8px; padding: 9px 12px; font-size: 15px; font-family: inherit; width: 200px; }
     #player-name:focus { outline: none; border-color: #d9c27a; }
     .rank-box { margin-top: 18px; }
     .rank-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
     .rank-head h3 { margin: 0; font-size: 15px; color: #d9c27a; letter-spacing: 1px; }
-    #title-tabs { display: flex; gap: 4px; }
-    #title-tabs button { background: none; border: 1px solid #3a3c42; color: #9a9483; border-radius: 6px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; font-family: inherit; }
-    #title-tabs button.on { color: #fff; border-color: #d9c27a; }
     table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
     .rank th { text-align: left; color: #8f8a7c; font-weight: 600; font-size: 12px; padding: 4px 6px; border-bottom: 1px solid #33352f; }
     .rank td { padding: 5px 6px; border-bottom: 1px solid #22231f; font-variant-numeric: tabular-nums; }
@@ -89,25 +80,16 @@
         <b>1 ~ 5 / 휠</b><span>무기 교체 · <b style="display:inline">R</b> 재장전</span>
         <b>B</b><span>보급 상점 (무기 · 탄약 · 터렛 정비 · 회복 · 길 청소) — 여는 동안 일시정지</span>
         <b>F / G</b><span>바리케이드 / 지뢰 바로 설치 (우클릭·Esc로 취소)</span>
-        <b>E</b><span>가까운 터렛 업그레이드 · 바리케이드 수리</span>
+        <b>E</b><span>가까운 터렛 업그레이드 · 바리케이드 수리 · 쓰러진 동료 부활</span>
         <b>N</b><span>쉬는 시간 건너뛰고 다음 웨이브 바로 시작</span>
         <b>P / M</b><span>일시정지 / 소리 끄기</span>
       </div>
-      <div class="row"><span class="lbl">난이도</span>
-        <div id="diff-select">
-          <button class="diff" data-k="easy">쉬움</button>
-          <button class="diff" data-k="normal">노멀</button>
-          <button class="diff" data-k="hard">어려움</button>
-        </div>
-      </div>
-      <div id="diff-desc"></div>
       <div class="row" style="margin-top:12px"><span class="lbl">이름</span>
         <input id="player-name" maxlength="12" placeholder="순위에 표시될 이름" autocomplete="off" />
         <button class="btn" id="start-btn">생존 시작</button>
       </div>
       <div class="rank-box">
         <div class="rank-head"><h3>이 브라우저의 순위</h3>
-          <div id="title-tabs"><button data-k="easy">쉬움</button><button data-k="normal">노멀</button><button data-k="hard">어려움</button></div>
         </div>
         <div id="title-rank"></div>
       </div>
@@ -118,7 +100,7 @@
     <div class="card">
       <h1>사망<small id="over-sub">도시는 결국 좀비의 것이 되었다…</small></h1>
       <div class="stats" id="over-stats"></div>
-      <div class="btns"><button class="btn" id="restart-btn">같은 난이도로 다시</button><button class="btn sub" id="menu-btn">메인 화면 (난이도 변경)</button></div>
+      <div class="btns"><button class="btn" id="restart-btn">다시 하기</button><button class="btn sub" id="menu-btn">메인 화면</button></div>
       <div class="rank-box"><div class="rank-head"><h3 id="over-rank-title"></h3></div><div id="over-rank"></div></div>
     </div>
   </div>
