@@ -39,6 +39,8 @@
     .rank-box { margin-top: 18px; }
     .rank-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
     .rank-head h3 { margin: 0; font-size: 15px; color: #d9c27a; letter-spacing: 1px; }
+    #reset-btn { background: none; border: 1px solid #3a3c42; color: #9a9483; border-radius: 6px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; font-family: inherit; }
+    #reset-btn:hover { color: #fff; } #reset-btn.armed { color: #ff8a7a; border-color: #b8452c; }
     table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
     .rank th { text-align: left; color: #8f8a7c; font-weight: 600; font-size: 12px; padding: 4px 6px; border-bottom: 1px solid #33352f; }
     .rank td { padding: 5px 6px; border-bottom: 1px solid #22231f; font-variant-numeric: tabular-nums; }
@@ -108,7 +110,7 @@
         <button class="btn sub" id="codex-btn">도감</button>
       </div>
       <div class="rank-box">
-        <div class="rank-head"><h3>이 브라우저의 순위</h3>
+        <div class="rank-head"><h3>이 브라우저의 TOP 10</h3><button id="reset-btn">기록 초기화</button>
         </div>
         <div id="title-rank"></div>
       </div>

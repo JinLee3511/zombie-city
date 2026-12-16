@@ -158,14 +158,16 @@
   // ================= 기록 (브라우저 localStorage) =================
   const REC_KEY = 'last-block-records', NAME_KEY = 'last-block-name';
   function loadRecords() { try { const r = JSON.parse(localStorage.getItem(REC_KEY)); return Array.isArray(r) ? r : []; } catch { return []; } }
-  function saveRecord(rec) {
-    const all = loadRecords(); all.push(rec);
-    // 상위 50개만 보관. 예전 쉬움·노멀 기록은 순위에 안 쓰지만 지우지 않는다
-    const keep = [...ranking(all).slice(0, 50), ...all.filter((r) => r.diff !== MODE)];
-    try { localStorage.setItem(REC_KEY, JSON.stringify(keep)); } catch {}
+  const TOP = 10; // 상위 10개만 저장하고 나머지는 지운다
+  function storeTop(all) { const top = ranking(all).slice(0, TOP); try { localStorage.setItem(REC_KEY, JSON.stringify(top)); } catch {} return top; }
+  function saveRecord(rec) { // 이번 순위를 돌려준다. 10위 밖이면 0
+    return storeTop([...loadRecords(), rec]).findIndex((r) => r.id === rec.id) + 1;
   }
   const MODE = 'hard'; // 예전 어려움 기록과 같은 순위표를 이어서 쓴다
   function ranking(all) { return all.filter((r) => r.diff === MODE).sort((a, b) => b.score - a.score || b.wave - a.wave || a.time - b.time); }
+  // 예전 버전이 남긴 데이터 정리: 10위 밖 기록, 쉬움·노멀 기록, 난이도 설정
+  if (loadRecords().length) storeTop(loadRecords());
+  try { localStorage.removeItem('last-block-diff'); } catch {}
 
   // ================= 게임 상태 =================
   let state = 'title';   // title | play | over
@@ -1821,7 +1823,7 @@
   // ================= 화면 전환 =================
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function rankTable(highlightId) {
-    const list = ranking(loadRecords()).slice(0, 10);
+    const list = ranking(loadRecords()).slice(0, TOP);
     if (!list.length) return `<div class="rank-empty">아직 기록이 없어요. 첫 기록을 남겨보세요!</div>`;
     const rows = list.map((r, i) => {
       const mm = Math.floor(r.time / 60), ss = Math.floor(r.time % 60);
@@ -1834,6 +1836,19 @@
   try { $('player-name').value = localStorage.getItem(NAME_KEY) || ''; } catch {}
   $('player-name').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('start-btn').click(); });
   renderTitle();
+  // 기록 초기화: 실수로 지우지 않게 4초 안에 한 번 더 눌러야 한다
+  let resetTimer = 0;
+  function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; $('reset-btn').textContent = '기록 초기화'; $('reset-btn').classList.remove('armed'); }
+  $('reset-btn').onclick = () => {
+    if (!resetTimer) {
+      $('reset-btn').textContent = '순위·도감·이름을 모두 지워요. 한 번 더 누르면 삭제'; $('reset-btn').classList.add('armed');
+      resetTimer = setTimeout(disarmReset, 4000);
+      return;
+    }
+    disarmReset();
+    try { for (const k of [REC_KEY, NAME_KEY, CODEX_KEY]) localStorage.removeItem(k); } catch {}
+    codexSeen.clear(); codexNew = null; $('player-name').value = ''; renderTitle();
+  };
   function playerName() {
     const n = $('player-name').value.trim().slice(0, 12) || '익명 생존자';
     try { localStorage.setItem(NAME_KEY, $('player-name').value.trim().slice(0, 12)); } catch {}
@@ -1849,10 +1864,9 @@
     const d = new Date();
     const rec = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), name: playerName(), diff: MODE, score, wave, kills, time: Math.floor(elapsed),
       date: `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}` };
-    saveRecord(rec);
-    const ranked = ranking(loadRecords()), pos = ranked.findIndex((r) => r.id === rec.id) + 1;
+    const pos = saveRecord(rec);
     const mm = Math.floor(elapsed / 60), ss = Math.floor(elapsed % 60);
-    $('over-stats').innerHTML = `<span>도달 웨이브</span><b>${wave}</b><span>처치</span><b>${fmt(kills)}</b><span>점수</span><b>${fmt(score)}</b><span>생존 시간</span><b>${mm}분 ${ss}초</b><span>이번 순위</span><b>${pos ? pos + '위' : '-'} / ${ranked.length}판</b>`;
+    $('over-stats').innerHTML = `<span>도달 웨이브</span><b>${wave}</b><span>처치</span><b>${fmt(kills)}</b><span>점수</span><b>${fmt(score)}</b><span>생존 시간</span><b>${mm}분 ${ss}초</b><span>이번 순위</span><b>${pos ? pos + '위' : 'TOP 10 밖'}</b>`;
     $('over-sub').textContent = !prev || score > prev.score ? `★ 신기록! 하지만 도시는 아직 좀비의 것이다…` : '도시는 결국 좀비의 것이 되었다…';
     $('over-rank-title').textContent = '순위 TOP 10';
     $('over-rank').innerHTML = rankTable(rec.id);
