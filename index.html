@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <meta name="theme-color" content="#14161b" />
   <style>
+    :root { color-scheme: dark; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #07080c; overflow: hidden; color: #e8e6df;
       font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif; user-select: none; }
@@ -49,8 +50,23 @@
     .btn.sub { background: #3a3c42; box-shadow: 0 4px 0 #1e1f23; }
     .btn.sub:hover { background: #4a4c52; }
 
+    /* 도감 */
+    #codex { z-index: 20; }
+    #codex-tabs { display: flex; gap: 6px; margin-right: auto; margin-left: 10px; }
+    #codex-tabs button { background: none; border: 1px solid #3a3c42; color: #9a9483; border-radius: 8px; padding: 7px 18px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
+    #codex-tabs button.on { color: #fff; border-color: #d9c27a; background: rgba(217,194,122,.12); }
+    #codex-note { font-size: 14px; color: #a8a392; line-height: 1.5; margin: 4px 0 12px; }
+    #codex-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+    .entry { display: flex; gap: 12px; background: #23252b; border: 1px solid #3a3c42; border-radius: 10px; padding: 12px; }
+    .entry canvas, .entry .unknown { width: 76px; height: 76px; flex: none; background: #3a3d38; border-radius: 8px; }
+    .entry .unknown { display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 800; color: #6a6c70; background: #1a1b1f; }
+    .entry h4 { margin: 0 0 4px; font-size: 16px; color: #f0d98a; }
+    .entry p { margin: 0 0 3px; font-size: 13px; line-height: 1.4; color: #cfc9b8; }
+    .entry p b { color: #7fdc6a; } .entry small { color: #8f8a7c; }
+    .entry.locked { opacity: .55; }
+
     /* 상점 */
-    #shop .card { max-width: 900px; padding: 22px 26px; max-height: calc(100vh - 40px); overflow: auto; }
+    #codex .card, #shop .card { max-width: 900px; padding: 22px 26px; max-height: calc(100vh - 40px); overflow: auto; }
     .shop-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
     .shop-head h2 { margin: 0; font-size: 28px; color: #d9c27a; }
     #shop-cash { font-size: 24px; font-weight: 800; color: #7fdc6a; }
@@ -81,12 +97,14 @@
         <b>B</b><span>보급 상점 (무기 · 탄약 · 터렛 정비 · 회복 · 길 청소) — 여는 동안 일시정지</span>
         <b>F / G</b><span>바리케이드 / 지뢰 바로 설치 (우클릭·Esc로 취소)</span>
         <b>E</b><span>가까운 터렛 업그레이드 · 바리케이드 수리 · 쓰러진 동료 부활</span>
+        <b>H</b><span>도감 (동료와 좀비 설명) — 여는 동안 일시정지</span>
         <b>N</b><span>쉬는 시간 건너뛰고 다음 웨이브 바로 시작</span>
         <b>P / M</b><span>일시정지 / 소리 끄기</span>
       </div>
       <div class="row" style="margin-top:12px"><span class="lbl">이름</span>
         <input id="player-name" maxlength="12" placeholder="순위에 표시될 이름" autocomplete="off" />
         <button class="btn" id="start-btn">생존 시작</button>
+        <button class="btn sub" id="codex-btn">도감</button>
       </div>
       <div class="rank-box">
         <div class="rank-head"><h3>이 브라우저의 순위</h3>
@@ -102,6 +120,18 @@
       <div class="stats" id="over-stats"></div>
       <div class="btns"><button class="btn" id="restart-btn">다시 하기</button><button class="btn sub" id="menu-btn">메인 화면</button></div>
       <div class="rank-box"><div class="rank-head"><h3 id="over-rank-title"></h3></div><div id="over-rank"></div></div>
+    </div>
+  </div>
+
+  <div id="codex" class="overlay hidden">
+    <div class="card">
+      <div class="shop-head">
+        <h2>도감</h2>
+        <div id="codex-tabs"><button data-k="ally">동료</button><button data-k="zombie">좀비</button></div>
+        <button class="btn" id="codex-close" style="font-size:15px;padding:9px 16px">닫기 (H)</button>
+      </div>
+      <div id="codex-note"></div>
+      <div id="codex-body"></div>
     </div>
   </div>
 

@@ -7,7 +7,7 @@
   const MAP = window.LBMap;
   const { TILE, MW, MH, WW, WH } = MAP;
   const cv = document.getElementById('game');
-  const ctx = cv.getContext('2d');
+  let ctx = cv.getContext('2d'); // 도감 그림을 그릴 때 잠깐 바꿔 쓴다
   const lightCv = document.createElement('canvas');
   const lctx = lightCv.getContext('2d');
   let dpr = 1, cssW = 0, cssH = 0, view = 1, VW = 0, VH = 0;
@@ -124,6 +124,31 @@
     7: ['분열 좀비 — 죽으면 크롤러 3마리'], 8: ['치유 좀비 — 주변 좀비를 회복시킴'],
   };
 
+  // ================= 도감 =================
+  const ZINFO = {
+    walker: ['일반 좀비', '느리지만 숫자가 많아요.', '뭉치면 산탄총이나 지뢰로 한꺼번에 처리하세요.'],
+    runner: ['러너', '아주 빠르게 달려들어요.', '멀리 있을 때 연사로 먼저 잡으세요.'],
+    crawler: ['크롤러', '작고 빠르게, 떼로 기어와요.', '체력이 낮아서 기관단총이면 충분해요.'],
+    spitter: ['스피터', '거리를 두고 산성액을 뱉어요.', '벽이나 건물 뒤로 피하고 먼저 노리세요.'],
+    armored: ['방탄 좀비', '총알 피해를 절반만 받아요.', '지뢰, 유탄, 캐논 같은 폭발에 약해요.'],
+    brute: ['브루트', '아주 튼튼하고 설치물을 잘 부숴요.', '거리를 벌리며 화력을 모으세요.'],
+    charger: ['돌진 좀비', '잠깐 멈칫한 뒤 직선으로 돌진해요.', '붉어지면 옆으로 피하세요.'],
+    boomer: ['부머', '가까이 오면 터져서 사람과 설치물을 다치게 해요.', '멀리서 터뜨리면 주변 좀비도 같이 죽어요.'],
+    screamer: ['스크리머', '비명을 질러 주변 좀비를 빠르게 해요.', '무리보다 먼저 잡으세요.'],
+    splitter: ['분열 좀비', '죽으면 크롤러 3마리로 나뉘어요.', '붙기 전에 멀리서 잡으세요.'],
+    healer: ['치유 좀비', '주변 좀비의 체력을 회복시켜요.', '이 좀비부터 잡아야 나머지가 죽어요.'],
+    boss: ['거대 좀비', '5웨이브마다 나와요. 체력과 공격력이 아주 높아요.', '저격수의 표식이 붙었을 때 집중 사격하세요.'],
+  };
+  const CODEX_KEY = 'last-block-codex';
+  let codexSeen = (() => { try { const v = JSON.parse(localStorage.getItem(CODEX_KEY)); return new Set(Array.isArray(v) ? v.filter((k) => ZINFO[k] || /^job:(medic|mechanic|sniper)$/.test(k)) : []); } catch { return new Set(); } })();
+  let codexNew = null, codexOpen = false, codexTab = 'ally';
+  function meet(type, name = ZINFO[type] && ZINFO[type][0]) { // 처음 만난 좀비나 처음 구한 직업(job:…)을 도감에 추가
+    if (codexSeen.has(type)) return;
+    codexSeen.add(type);
+    codexNew = { names: [...(codexNew ? codexNew.names : []), name].slice(-3), t: 5 };
+    try { localStorage.setItem(CODEX_KEY, JSON.stringify([...codexSeen])); } catch {}
+  }
+
   // ================= 난이도 (하나로 통합, 예전 '어려움' 값) =================
   // hp/spd/dmg/count: 좀비 배율, spawn: 등장 간격 배율, grow: 웨이브당 성장 배율, brk: 쉬는 시간(초)
   const D = { hp: 1.8, spd: 1.2, dmg: 1.7, count: 1.6, spawn: 0.62, grow: 1.5, cash: 200, brk: 10, eliteWave: 4 };
@@ -146,8 +171,23 @@
   let player, zombies, bullets, particles, glowParts, texts, structures, mines, pickups, lights;
   let cash, kills, score, wave, phase, breakT, toSpawn, spawnT, bossQueue, elapsed, streak, streakT, shakeT, shakeAmp, blastCd, hurtFlash, camX, camY;
   let rings = [], births = [], shopNote = '';
-  let allies = [], survivors = [], hasKit = false, kitWave = 2, allyNo = 0;
+  let allies = [], survivors = [], hasKit = false, kitWave = 2, allyNo = 0, radio = null;
   let waveTotal = 0, placing = null, flowT = 0, msg = null, maxHpBuys = 0;
+
+  // 탐험: 가 본 곳만 미니맵에 보인다
+  const FOG_R = 11, fogCv = document.createElement('canvas'), fogCtx = fogCv.getContext('2d');
+  fogCv.width = MW; fogCv.height = MH;
+  const explored = new Uint8Array(MW * MH);
+  let exploredN = 0;
+  const isExplored = (x, y) => explored[idx(clamp(Math.floor(x / TILE), 0, MW - 1), clamp(Math.floor(y / TILE), 0, MH - 1))] === 1;
+  function reveal(x, y, r = FOG_R) {
+    const cx = Math.floor(x / TILE), cy = Math.floor(y / TILE);
+    for (let j = Math.max(0, cy - r); j <= Math.min(MH - 1, cy + r); j++) for (let i = Math.max(0, cx - r); i <= Math.min(MW - 1, cx + r); i++) {
+      const c = idx(i, j);
+      if (!explored[c] && (i - cx) ** 2 + (j - cy) ** 2 <= r * r) { explored[c] = 1; exploredN++; fogCtx.clearRect(i, j, 1, 1); }
+    }
+  }
+  function resetFog() { explored.fill(0); exploredN = 0; fogCtx.fillStyle = '#3a3d42'; fogCtx.fillRect(0, 0, MW, MH); }
 
   function newGame() {
     player = { x: START.x, y: START.y, r: 14, hp: 100, maxHp: 100, speed: 215, angle: 0, weapon: 'pistol', owned: { pistol: true },
@@ -155,12 +195,13 @@
     zombies = []; bullets = []; particles = []; glowParts = []; texts = []; mines = []; pickups = []; lights = [];
     for (const s of structures || []) structAt[s.i] = null;
     structures = []; rings = []; births = []; shopNote = '';
-    allies = []; survivors = []; hasKit = false; kitWave = randi(2, 3); allyNo = 0; jobBag = [];
+    allies = []; survivors = []; hasKit = false; kitWave = randi(2, 3); allyNo = 0; jobBag = []; radio = null;
     MAP.clearDecals();
     cash = D.cash; kills = 0; score = 0; wave = 0; phase = 'break'; breakT = 20; toSpawn = 0; spawnT = 0; bossQueue = 0;
     elapsed = 0; streak = 0; streakT = 0; shakeT = 0; shakeAmp = 0; blastCd = 0; hurtFlash = 0; placing = null; maxHpBuys = 0;
     camX = player.x - VW / 2; camY = player.y - VH / 2;
     msg = { text: '준비 시간! B로 상점을 열어 방어를 준비하세요', t: 5 };
+    resetFog(); reveal(player.x, player.y);
     computeFlow();
   }
 
@@ -209,7 +250,7 @@
   const heapI = new Int32Array(MW * MH * 8), heapD = new Float32Array(MW * MH * 8);
   function computeFlow() {
     const up = allies.filter((a) => !a.down);
-    fillFlow(flow, [player, ...up], false);
+    fillFlow(flow, [player, ...up.filter((a) => !(a.stealth > 0))], false); // 은신한 동료는 쫓지 않는다
     if (up.length) fillFlow(followFlow, [player], true);
   }
   function fillFlow(flow, goals, avoidStructs) {
@@ -307,6 +348,7 @@
   // ================= 전투 =================
   function damageZombie(z, dmg, kx = 0, ky = 0, owner = null) {
     if (z.dead) return;
+    if (z.markT > 0) dmg *= MARK_BONUS;
     z.hp -= dmg; z.hitT = 0.07;
     const kb = z.type === 'boss' ? 0.15 : z.type === 'brute' ? 0.35 : 1;
     z.kx += kx * kb; z.ky += ky * kb;
@@ -389,12 +431,12 @@
   function shoot(e, owner) {
     const k = e.weapon, w = WEAPONS[k];
     const sn = !!owner && owner.job === 'sniper' && !w.explode && w.pellets === 1; // 저격: 느리지만 강하고 정확함
-    e.fireT = w.rate * (sn ? 2.4 : 1); e.mag[k]--;
+    e.fireT = w.rate * (sn ? 4 : 1); e.mag[k]--;
     const spread = w.spread * (sn ? 0.15 : 1);
     const a = e.angle, mx = e.x + Math.cos(a) * 26, my = e.y + Math.sin(a) * 26;
     for (let p = 0; p < w.pellets; p++) {
       const ang = a + rand(-spread, spread), sp = w.speed * rand(0.92, 1.05);
-      bullets.push({ x: mx, y: my, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: w.dmg * (sn ? 3 : 1) * (owner ? lvlDmg(owner) : 1), life: w.explode ? 1.2 : 0.75, pierce: w.pierce + (sn ? 1 : 0), hits: [], explode: w.explode || 0, from: 'p', owner, kind: w.explode ? 'grenade' : 'bullet' });
+      bullets.push({ x: mx, y: my, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: w.dmg * (sn ? 3 : 1) * (owner && owner.ambush ? AMBUSH : 1) * (owner ? lvlDmg(owner) : 1), life: w.explode ? 1.2 : 0.75, pierce: w.pierce, hits: [], explode: w.explode || 0, from: 'p', owner, kind: w.explode ? 'grenade' : 'bullet' });
     }
     addLight(mx, my, 200, 0.9, 0.06);
     part(mx, my, Math.cos(a) * 60, Math.sin(a) * 60, 0.06, 10, '#fff3b0', 0, true);
@@ -438,6 +480,7 @@
   }
   function spawnZombie(type, x, y) {
     const T = ZT[type], sc = waveScale();
+    meet(type);
     const elite = type !== 'boss' && wave >= D.eliteWave && Math.random() < Math.min(0.35, 0.05 + (wave - D.eliteWave) * 0.02);
     const hp = T.hp * sc.hp * (elite ? 1.8 : 1) * (type === 'boss' ? 1 + Math.floor(wave / 5 - 1) * 0.6 : 1);
     zombies.push({
@@ -487,9 +530,9 @@
 
   // ---------- 좀비 AI ----------
   function updateZombie(z, dt) {
-    z.t += dt; z.hitT -= dt; z.atkT -= dt;
+    z.t += dt; z.hitT -= dt; z.atkT -= dt; if (z.markT > 0) z.markT -= dt;
     let tgt = player, td = dist(z.x, z.y, player.x, player.y);
-    for (const a of allies) if (!a.down) { const d = dist(z.x, z.y, a.x, a.y); if (d < td) { td = d; tgt = a; } }
+    for (const a of allies) if (!a.down && !(a.stealth > 0)) { const d = dist(z.x, z.y, a.x, a.y); if (d < td) { td = d; tgt = a; } }
     const dxp = tgt.x - z.x, dyp = tgt.y - z.y, dp = Math.hypot(dxp, dyp);
     let tx, ty;
     const cx = clamp(Math.floor(z.x / TILE), 0, MW - 1), cy = clamp(Math.floor(z.y / TILE), 0, MH - 1);
@@ -614,6 +657,7 @@
       s.hitT -= dt;
       if (s.type === 'barricade' || s.dead) continue;
       const st = turretStats(s);
+      s.busy = (s.busy || 0) * Math.exp(-dt / 60);
       s.fireT -= dt; s.retarget -= dt;
       if (s.retarget <= 0 || !s.target || s.target.dead) {
         s.retarget = 0.25; s.target = null; let bd = st.range;
@@ -630,7 +674,7 @@
         const want = Math.atan2(z.y - s.y, z.x - s.x);
         s.angle += angDiff(s.angle, want) * Math.min(1, dt * 12);
         if (Math.abs(angDiff(s.angle, want)) < 0.15 && s.fireT <= 0) {
-          s.fireT = st.rate;
+          s.fireT = st.rate; s.busy = (s.busy || 0) + st.rate; // 최근에 쏜 시간
           const a = s.angle + rand(-0.04, 0.04), mx = s.x + Math.cos(a) * 26, my = s.y + Math.sin(a) * 26;
           if (s.type === 'mg') {
             bullets.push({ x: mx, y: my, vx: Math.cos(a) * 1400, vy: Math.sin(a) * 1400, dmg: st.dmg, life: 0.5, pierce: 0, hits: [], from: 't', kind: 'bullet' });
@@ -670,7 +714,7 @@
   }
   function interact() {
     const body = nearestBody();
-    if (body) { if (hasKit) reviveAlly(body); else { sfx.nope(); msg = { text: '부활 키트가 필요해요 — 도시에서 찾을 수 있어요', t: 2 }; } return; }
+    if (body) { if (hasKit) reviveAlly(body); else { sfx.nope(); msg = { text: '동료 부활 키트가 필요해요 — 도시에서 찾을 수 있어요', t: 2 }; } return; }
     const s = nearestStruct(), c = interactCost(s);
     if (!c) return;
     if (cash < c.cost) { sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; return; }
@@ -707,16 +751,17 @@
   const JOBS = {
     medic:    { name: '의사',   color: '#d8dcd6', range: 520, info: '다친 사람을 찾아가 치료해요' },
     mechanic: { name: '정비공', color: '#c9772e', range: 520, info: '설치물을 고치고, 자기 돈으로 터렛을 업그레이드해요' },
-    sniper:   { name: '저격수', color: '#3f5f3a', range: 780, info: '멀리서 위험한 좀비부터 강하게 쏴요' },
+    sniper:   { name: '저격수', color: '#3f5f3a', range: 780, info: '위험한 적에 표식을 남기고, 위급한 사람을 지키고, 주변을 정찰해요' },
   };
   const THREAT = { boss: 900, healer: 500, screamer: 480, spitter: 420, charger: 380, brute: 320, boomer: 300, armored: 220, splitter: 200 };
   const HEAL_RANGE = 120, HEAL = 5, WORK_RANGE = 80, REPAIR_RATE = 30, JOB_LEASH = 900;
   // 레벨: 처치와 직업 일로 경험치를 얻는다. 상한은 없고, 쓰러져도 유지된다.
   // 수치는 좀비 성장에 맞춰 정했다 (레벨당 증가율)
-  const GROW = { xp: 15, hp: 0.3, dmg: 0.2, sniper: 0.25, guard: 0.8, join: 1.2 }; // guard: 맞은 뒤 무적(초), join: 시작 레벨이 그때 좀비 공격력을 따라가는 정도
+  const GROW = { xp: 15, hp: 0.3, dmg: 0.2, guard: 0.8, join: 1.2 }; // guard: 맞은 뒤 무적(초), join: 시작 레벨이 그때 좀비 공격력을 따라가는 정도
+  const VEST_HP = 25;
   const xpNeed = (l) => GROW.xp * l;
-  const lvlHp = (a) => Math.round(player.maxHp * (1 + GROW.hp * (a.lvl - 1)));
-  const lvlDmg = (a) => 1 + (a.job === 'sniper' ? GROW.sniper : GROW.dmg) * (a.lvl - 1);
+  const lvlHp = (a) => Math.round((100 + VEST_HP * a.vest) * (1 + GROW.hp * (a.lvl - 1)));
+  const lvlDmg = (a) => 1 + GROW.dmg * (a.lvl - 1);
   const healAmt = (a) => HEAL + (a.lvl - 1);
   const repairRate = (a) => REPAIR_RATE * (1 + 0.2 * (a.lvl - 1));
   const upgCost = (a, t) => Math.round(BUILD[t.type].upg[t.lvl - 1] * (1 - Math.min(0.5, 0.04 * (a.lvl - 1)))); // 할인은 최대 50%
@@ -727,9 +772,89 @@
     let up = false;
     while (a.xp >= xpNeed(a.lvl)) { a.xp -= xpNeed(a.lvl); a.lvl++; up = true; }
     if (!up) return;
-    syncGear(a);
+    fitHp(a);
     floatText(a.x, a.y - 44, `Lv${a.lvl}! 체력·공격력·${JOB_GROWTH[a.job]} 증가`, '#ffd54a', 15);
     rings.push({ x: a.x, y: a.y, r: 60, color: '255,213,74', life: 0.6, max: 0.6 }); sfx.pickup();
+  }
+  // ---------- 저격수: 표식 · 경계 사격 · 정찰 ----------
+  const MARK_BONUS = 1.3, MARK_TIME = 6, MARK_MIN = 300, GUARD_RANGE = 120, SCOUT_TIME = 3;
+  const worthMark = (z) => (THREAT[z.type] || 0) >= MARK_MIN || z.elite;
+  // 동료가 하는 말. 같은 종류의 말은 잠시 쉬었다가 한다
+  function say(a, kind, text, gap) {
+    a.said = a.said || {};
+    if (a.said[kind] > elapsed) return false;
+    a.said[kind] = elapsed + gap; radio = { text: `${JOBS[a.job].name} ${a.name}: ${text}`, t: 5 };
+    return true;
+  }
+  function markZombie(a, z) { // 표식이 붙은 좀비는 누구에게 맞아도 피해가 30% 늘어난다
+    if (!worthMark(z)) return;
+    if (!(z.markT > 0)) { gainXp(a, 1); floatText(z.x, z.y - z.r - 14, '표식!', '#ff6a5a', 14); }
+    z.markT = MARK_TIME;
+    if (z.type === 'boss') say(a, 'boss', '보스에 표식을 남겼어요. 집중 사격!', 20);
+  }
+  // 이 좀비를 쏠 가치: 사람에게 붙었으면 그 사람이 위급할수록, 위험한 종류면 표식이 없을수록 높다
+  function sniperValue(a, z) {
+    let guard = 0, who = null;
+    for (const t of humans()) {
+      if (t === a || dist(t.x, t.y, z.x, z.y) > GUARD_RANGE + z.r) continue;
+      const v = 250 + 900 * (1 - t.hp / t.maxHp); if (v > guard) { guard = v; who = t; }
+    }
+    const threat = (THREAT[z.type] || 0) + (worthMark(z) && !(z.markT > 0) ? 150 : 0);
+    return { v: Math.max(guard, threat), who: guard > threat ? who : null };
+  }
+  const DIRS = ['동쪽', '남동쪽', '남쪽', '남서쪽', '서쪽', '북서쪽', '북쪽', '북동쪽'];
+  const scoutRange = (a) => Math.min(2000, 1100 + 40 * (a.lvl - 1));
+  function scout(a) { // 지금 가장 필요한 것 하나를 찾아 방향을 알려 준다
+    const down = allies.some((o) => o.down), seen = [];
+    const add = (t, v, kind, text) => { const d = dist(a.x, a.y, t.x, t.y); if (d < scoutRange(a) && dist(player.x, player.y, t.x, t.y) > 350 && !(t.toldT > elapsed)) seen.push({ t, kind, text, v: v - d / 4000 }); };
+    for (const v of survivors) add(v, 1.2, 'survivor', '생존자가 보여요!');
+    for (const p of pickups) if (p.type === 'kit') add(p, down ? 2 : 0.9, 'kit', '동료 부활 키트가 보여요!');
+    const s = seen.sort((p, q) => q.v - p.v)[0];
+    if (!s) return false;
+    const dx = s.t.x - player.x, dy = s.t.y - player.y, dir = DIRS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
+    if (!say(a, 'scout', `${dir} ${Math.hypot(dx, dy) < 1100 ? '가까이에' : '멀리'} ${s.text}`, 6)) return false;
+    if (!s.t.toldT) gainXp(a, 5);
+    s.t.toldT = elapsed + 40; sfx.pickup(); // 못 찾으면 40초 뒤 다시 알려 준다
+    if (s.kind === 'kit') reveal(s.t.x, s.t.y, 3); // 키트 위치는 미니맵에도 밝혀 준다
+    return true;
+  }
+  // 은신: 좀비가 못 보고 지나칠 수 있다. 은신 중 첫 발은 기습으로 크게 들어가고 은신이 풀린다
+  const AMBUSH = 4, STEALTH_CD = 15;
+  const stealthTime = (a) => Math.min(8, 5 + 0.1 * (a.lvl - 1));
+  function hide(a) {
+    a.stealth = stealthTime(a); a.stealthCd = STEALTH_CD + a.stealth; a.selfT = 0; flowDirty = true;
+    rings.push({ x: a.x, y: a.y, r: 45, color: '150,200,255', life: 0.5, max: 0.5 }); floatText(a.x, a.y - 44, '은신', '#a8d0ff', 14);
+  }
+  function unhide(a) { a.stealth = 0; flowDirty = true; }
+  // 정찰 원정: 안 가 본 곳이 많고 가까운 쪽을 골라 다녀온다
+  function startTrip(a) {
+    let best = null, bv = 0.15;
+    for (let i = 0; i < 16; i++) for (const q of [900, 1400, 1900]) {
+      const t = i * Math.PI / 8, cx = Math.floor((player.x + Math.cos(t) * q) / TILE), cy = Math.floor((player.y + Math.sin(t) * q) / TILE);
+      if (blocked(cx, cy) || followFlow[idx(cx, cy)] === Infinity) continue;
+      let n = 0;
+      for (let y = cy - 8; y <= cy + 8; y += 2) for (let x = cx - 8; x <= cx + 8; x += 2) if (x >= 0 && y >= 0 && x < MW && y < MH && !explored[idx(x, y)]) n++;
+      const p = { x: (cx + 0.5) * TILE, y: (cy + 0.5) * TILE }, v = n / 81 - dist(a.x, a.y, p.x, p.y) / 4000;
+      if (v > bv) { bv = v; best = p; }
+    }
+    if (!best) return;
+    a.trip = { ...best, t: 25 }; a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [best], true);
+    const dx = best.x - player.x, dy = best.y - player.y;
+    say(a, 'trip', `${DIRS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8]}으로 정찰 다녀올게요!`, 12);
+  }
+  function updateScout(a, self, dt) {
+    if (a.trip) {
+      const p = a.trip, there = dist(a.x, a.y, p.x, p.y) < 90, needed = player.hp < player.maxHp * 0.4, hurt = a.hp < a.maxHp * 0.5;
+      p.t -= dt; a.scoutT -= dt;
+      if (a.scoutT <= 0 || there) { a.scoutT = 1.5; scout(a); }
+      if (there || needed || hurt || p.t <= 0 || (self && !(a.stealth > 0))) { a.trip = null; a.tripCd = 6; a.follow = true; if (needed) say(a, 'back', '위험해 보여요, 바로 돌아갈게요!', 15); }
+      return;
+    }
+    a.tripCd -= dt;
+    if (self || a.target) { a.scoutT = SCOUT_TIME; return; }
+    if ((a.scoutT -= dt) > 0) return;
+    a.scoutT = SCOUT_TIME;
+    if (!scout(a) && a.tripCd <= 0 && a.hp > a.maxHp * 0.7 && player.hp > player.maxHp * 0.6) startTrip(a);
   }
   let jobBag = [];
   function nextJob() { if (!jobBag.length) jobBag = Object.keys(JOBS).sort(() => Math.random() - 0.5); return jobBag.pop(); } // 세 명마다 직업이 한 번씩
@@ -753,35 +878,37 @@
         sub.push('생존자의 구조 신호! 맵 어딘가에 동료가 숨어 있어요');
       }
     }
-    if (wave >= kitWave) { // 2~3웨이브마다. 이미 맵에 있거나 들고 있으면 안 나온다
+    if (allies.length && wave >= kitWave) { // 동료가 있을 때만(쓰러진 동료 포함), 2~3웨이브마다. 이미 맵에 있거나 들고 있으면 안 나온다
       kitWave = wave + randi(2, 3);
       if (!hasKit && !pickups.some((p) => p.type === 'kit')) {
         const p = randomSpot(500, isCity);
-        if (p) { dropPickup(p.x, p.y, 'kit', { keep: true }); sub.push(`${MAP.regionName(p.x, p.y)}에 부활 키트가 나타났어요`); }
+        if (p) { dropPickup(p.x, p.y, 'kit', { keep: true }); sub.push(`${MAP.regionName(p.x, p.y)}에 동료 부활 키트가 나타났어요`); }
       }
     }
     if (sub.length) { msg.info = sub; msg.t = 6; }
   }
   function recruit(v) {
-    const a = { ...v, lvl: 1 + Math.max(0, Math.floor((waveScale().dmg - 1) / GROW.hp * GROW.join)), xp: 0, hp: player.maxHp, maxHp: player.maxHp, speed: 228, owned: {}, mag: {}, reserve: {}, fireT: 0, reloadT: 0, cash: 0, kills: 0,
-      down: false, inv: 1.5, target: null, thinkT: 0, shopT: 1, follow: true, hitT: 0, selfT: 0, workT: 0, jobT: 0, goal: null, field: null, fieldKey: '', fleeA: 0, fleeT: 0 };
-    syncGear(a); a.hp = a.maxHp; allies.push(a); flowDirty = true;
+    const a = { ...v, lvl: 1 + Math.max(0, Math.floor((waveScale().dmg - 1) / GROW.hp * GROW.join)), xp: 0, hp: 100, maxHp: 100, vest: 0, pain: 0, speed: 228, owned: { pistol: true }, mag: { pistol: WEAPONS.pistol.mag }, reserve: { pistol: Infinity }, fireT: 0, reloadT: 0,
+      cash: 600 + Math.max(0, wave - ALLY_FIRST) * 200, // 혼자 버티며 모은 돈. 늦게 만날수록 많다
+      kills: 0,
+      down: false, inv: 1.5, target: null, thinkT: 0, shopT: 1, follow: true, hitT: 0, selfT: 0, stealth: 0, stealthCd: 0, trip: null, tripCd: 2, scoutT: SCOUT_TIME, workT: 0, jobT: 0, goal: null, field: null, fieldKey: '', fleeA: 0, fleeT: 0 };
+    if (!allies.length) kitWave = wave + randi(2, 3); // 첫 동료가 생긴 때부터 센다
+    fitHp(a); a.hp = a.maxHp; allies.push(a); meet('job:' + a.job, JOBS[a.job].name); flowDirty = true;
     msg = { text: `${JOBS[a.job].name} ${a.name} 합류!`, t: 4, info: [JOBS[a.job].info] }; sfx.clear();
   }
-  // 내가 가진 무기와 최대 체력을 그대로 맞춘다. 탄약은 동료가 따로 관리한다
-  function syncGear(a) {
-    for (const k of WEAPON_ORDER) if (player.owned[k] && !a.owned[k]) { a.owned[k] = true; a.mag[k] = WEAPONS[k].mag; a.reserve[k] = k === 'pistol' ? Infinity : WEAPONS[k].ammoAmt; }
+  // 레벨과 방탄복에 맞춰 최대 체력을 다시 계산한다. 무기와 방탄복은 동료마다 따로 산다
+  function fitHp(a) {
     const mh = lvlHp(a);
     if (a.maxHp !== mh) { if (!a.down) a.hp += mh - a.maxHp; a.maxHp = mh; }
   }
   function hurtAlly(a, d) {
     if (a.down || a.inv > 0 || d <= 0) return;
-    a.hp -= d; a.hitT = 0.1; a.selfT = 2.5; a.inv = GROW.guard; blood(a.x, a.y, 6, 120);
+    a.hp -= d; a.hitT = 0.1; a.selfT = 2.5; a.pain += d / a.maxHp; a.inv = GROW.guard; blood(a.x, a.y, 6, 120);
     if (a.hp > 0) return;
-    a.hp = 0; a.down = true; a.target = null; a.goal = null; a.reloadT = 0; flowDirty = true;
+    a.hp = 0; a.down = true; a.target = null; a.goal = null; a.trip = null; a.stealth = 0; a.reloadT = 0; flowDirty = true;
     if (a.cash > 0) { dropPickup(a.x + 22, a.y + 14, 'cash', { amt: a.cash, keep: true }); a.cash = 0; }
     bloodDecal(a.x, a.y, 16); sfx.hurt();
-    msg = { text: `${a.name} 쓰러짐! ` + (hasKit ? '다가가서 E로 부활시키세요' : '부활 키트를 찾아야 해요'), t: 3.5 };
+    msg = { text: `${a.name} 쓰러짐! ` + (hasKit ? '다가가서 E로 부활시키세요' : '동료 부활 키트를 찾아야 해요'), t: 3.5 };
   }
   function nearestBody() {
     let best = null, bd = REVIVE_RANGE;
@@ -799,12 +926,64 @@
     if (d > 190 && hasAmmo(a, 'launcher')) { let n = 0; for (const z of zombies) if (dist(z.x, z.y, a.target.x, a.target.y) < 100) n++; if (n >= 5) return 'launcher'; }
     return (d < 170 ? ['rifle', 'shotgun', 'smg'] : ['rifle', 'smg', 'shotgun']).find((k) => hasAmmo(a, k)) || 'pistol';
   }
-  function allyShopping(a) { // 자기 돈으로 치료하고 탄약을 산다
-    if (a.hp < a.maxHp * 0.5 && a.cash >= MEDKIT) { a.cash -= MEDKIT; a.hp = Math.min(a.maxHp, a.hp + 50); floatText(a.x, a.y - 30, '구급상자 사용', '#ff9aa8', 13); return; }
-    for (const k of ['rifle', 'smg', 'shotgun', 'launcher']) {
-      const w = WEAPONS[k];
-      if (a.owned[k] && a.reserve[k] < w.mag && a.cash >= w.ammoPrice) { a.cash -= w.ammoPrice; a.reserve[k] += w.ammoAmt; floatText(a.x, a.y - 30, w.name + ' 탄약 구매', '#8fd0ff', 13); return; }
+  // ---------- 동료의 돈 쓰기: 필요한 것마다 점수를 매겨 가장 급한 것을 산다 (무작위 없음) ----------
+  const mainGun = (a) => ['rifle', 'smg', 'shotgun'].find((k) => a.owned[k]); // 주무기
+  function ammoNeed(a, k) { // 0: 충분, 1: 바닥. 쉬는 시간에는 넉넉히 채워 둔다
+    const want = WEAPONS[k].ammoAmt * (phase === 'break' ? 1 : 0.5);
+    return clamp(1 - (a.mag[k] + a.reserve[k]) / want, 0, 1);
+  }
+  const medkitHeal = (a) => Math.max(50, Math.round(a.maxHp * 0.4));
+  function healNeed(a, self) {
+    let v = 1 - a.hp / a.maxHp;
+    if (self) return v * 1.5; // 위험할 때는 일찍 쓴다
+    if (a.job === 'medic') return 0; // 안전하면 의사는 직접 치료하면 된다
+    if (allies.some((m) => m !== a && m.job === 'medic' && !m.down && m.selfT <= 0 && dist(m.x, m.y, a.x, a.y) < 500)) v *= 0.4; // 의사가 가까우면 기다린다
+    return v;
+  }
+  // 장비 투자: 무기와 방탄복을 '좋아지는 정도 ÷ 가격'으로 비교한다. 훨씬 좋은 게 있으면 사지 않고 돈을 모은다
+  const gunPower = (a, k) => { const w = WEAPONS[k], sn = a.job === 'sniper' && w.pellets === 1; return (w.dmg * w.pellets / w.rate) * (sn ? 0.75 : 1); };
+  const vestPrice = (a) => Math.round(400 * Math.pow(1.5, a.vest) / 10) * 10; // 갈수록 비싸져서 한없이 단단해지지 않는다
+  function invest(a) {
+    const main = mainGun(a), now = gunPower(a, main || 'pistol'), list = [];
+    if (a.job === 'mechanic' && main && a.pain < 0.8 && structures.some((t) => !t.dead && t.type !== 'barricade' && t.lvl < 3 && dist(t.x, t.y, player.x, player.y) < JOB_LEASH)) return; // 정비공은 터렛이 먼저
+    for (const k of a.job === 'sniper' ? ['rifle'] : ['smg', 'rifle']) if (!a.owned[k] && gunPower(a, k) > now) list.push({ k, cost: WEAPONS[k].price, v: (gunPower(a, k) / now - 1) / WEAPONS[k].price });
+    if (a.job === 'medic' && a.owned.rifle && !a.owned.launcher) list.push({ k: 'launcher', cost: WEAPONS.launcher.price, v: 0.5 / WEAPONS.launcher.price });
+    list.push({ cost: vestPrice(a), v: (VEST_HP / (100 + VEST_HP * a.vest)) * (1 + Math.min(1.5, a.pain)) / vestPrice(a) }); // 많이 맞을수록 방탄복이 급하다
+    const top = Math.max(...list.map((o) => o.v));
+    const buy = list.filter((o) => o.v >= top * 0.6 && a.cash >= o.cost + (main ? MEDKIT : 0)).sort((p, q) => q.v - p.v)[0];
+    if (!buy) return;
+    a.cash -= buy.cost; sfx.buy();
+    if (buy.k) { const w = WEAPONS[buy.k]; a.owned[buy.k] = true; a.mag[buy.k] = w.mag; a.reserve[buy.k] = w.ammoAmt; floatText(a.x, a.y - 40, `${a.name}: ${w.name} 구매`, '#8fd0ff', 15); }
+    else { a.vest++; fitHp(a); floatText(a.x, a.y - 40, `${a.name}: 방탄복 +${a.vest}`, '#8fd0ff', 15); }
+  }
+  function allyShopping(a, self) {
+    const main = mainGun(a), opts = [{ v: healNeed(a, self), min: 0.45, cost: MEDKIT, kit: true }];
+    if (main) opts.push({ v: ammoNeed(a, main), min: 0.35, cost: WEAPONS[main].ammoPrice, k: main });
+    // 보조 무기 탄약은 여윳돈이 있을 때만. 정비공은 그 돈을 터렛에 쓰고, 저격수는 주무기만 쓴다
+    if (a.job === 'medic') for (const k of ['launcher', 'shotgun', 'smg']) if (a.owned[k] && k !== main) opts.push({ v: ammoNeed(a, k) * 0.5, min: 0.35, cost: WEAPONS[k].ammoPrice, k, extra: true });
+    const buy = opts.filter((o) => o.v >= o.min && a.cash >= o.cost + (o.extra ? MEDKIT + 150 : 0)).sort((p, q) => q.v - p.v)[0];
+    if (!buy) { if (!opts.some((o) => !o.extra && o.v >= o.min)) invest(a); return; } // 급한 게 없을 때만 장비에 투자
+    a.cash -= buy.cost;
+    if (buy.kit) { const n = Math.min(a.maxHp - a.hp, medkitHeal(a)); a.hp += n; floatText(a.x, a.y - 30, `구급상자 +${Math.round(n)}`, '#ff9aa8', 13); }
+    else { a.reserve[buy.k] += WEAPONS[buy.k].ammoAmt; floatText(a.x, a.y - 30, WEAPONS[buy.k].name + ' 탄약 구매', '#8fd0ff', 13); }
+  }
+  // 정비공: 치료비와 탄약값을 남기고 쓸 수 있는 돈
+  function upgradeBudget(a) {
+    const main = mainGun(a);
+    if (!main) return 0; // 제대로 된 총부터 산다
+    return a.cash - (a.hp < a.maxHp * 0.8 ? MEDKIT : 0) - (main && ammoNeed(a, main) > 0.35 ? WEAPONS[main].ammoPrice : 0);
+  }
+  // 돈 대비 화력이 가장 많이 오르고, 실제로 많이 싸우는 터렛을 고른다. 훨씬 좋은 게 있으면 돈을 모은다
+  function bestUpgrade(a) {
+    const power = (t) => { const st = turretStats(t); return (st.dmg / st.rate) * (t.type === 'cannon' ? 3 : 1); }; // 캐논은 여러 마리를 맞힌다
+    const money = upgradeBudget(a); let top = 0, pick = null, pv = 0;
+    for (const t of structures) {
+      if (t.dead || t.type === 'barricade' || t.lvl >= 3 || dist(t.x, t.y, player.x, player.y) > JOB_LEASH) continue;
+      const cost = upgCost(a, t), v = (power({ type: t.type, lvl: t.lvl + 1 }) - power(t)) / cost * (1 + Math.min(2, (t.busy || 0) / 15));
+      top = Math.max(top, v);
+      if (cost <= money && v > pv) { pv = v; pick = t; }
     }
+    return pv >= top * 0.6 ? pick : null;
   }
   // 흐름장을 따라 한 걸음 갈 방향. 갈 수 없으면 null
   function stepDir(a, field) {
@@ -818,12 +997,12 @@
     let best = null, bs = 0;
     const rate = (t, v) => { if (v <= 0 || dist(t.x, t.y, player.x, player.y) > JOB_LEASH || (a.skip === t && a.skipT > 0)) return; v -= dist(a.x, a.y, t.x, t.y) / 4000; if (v > bs) { bs = v; best = t; } };
     if (a.job === 'medic') for (const t of humans()) { if (t !== a && t.hp < t.maxHp * 0.95) rate(t, 1.3 - t.hp / t.maxHp); }
-    if (a.job === 'mechanic') for (const t of structures) {
+    if (a.job === 'mechanic') { const up = bestUpgrade(a); for (const t of structures) {
       if (t.dead) continue;
       const hurt = 1 - t.hp / t.maxHp;
-      if (hurt > 0.02) rate(t, hurt + (t.type === 'barricade' ? 0.3 : 0.6));
-      else if (t.type !== 'barricade' && t.lvl < 3 && a.cash >= upgCost(a, t)) rate(t, 0.4);
-    }
+      if (hurt > 0.02) rate(t, hurt + (t.type === 'barricade' ? 0.3 : 0.6 + Math.min(0.3, (t.busy || 0) / 50)));
+      else if (t === up) rate(t, 0.5);
+    } }
     return best;
   }
   function heal(a, t) {
@@ -837,7 +1016,7 @@
     if (g.hp < g.maxHp) {
       const n = Math.min(g.maxHp - g.hp, repairRate(a) * dt); g.hp += n; gainXp(a, n / REPAIR_RATE);
       if (a.workT <= 0) { a.workT = 0.3; for (let i = 0; i < 3; i++) part(g.x + rand(-14, 14), g.y + rand(-14, 14), rand(-70, 70), rand(-70, 70), 0.25, 2.5, '#ffd27a', 4, true); }
-    } else if (g.type !== 'barricade' && g.lvl < 3 && a.cash >= upgCost(a, g)) {
+    } else if (g === bestUpgrade(a)) {
       a.cash -= upgCost(a, g); gainXp(a, 10); g.lvl++; g.maxHp = g.hp = turretStats(g).maxHp;
       floatText(g.x, g.y - 30, `${a.name}: Lv${g.lvl} 업그레이드`, '#ffd54a', 15); sfx.buy(); a.jobT = 0;
     } else a.jobT = 0;
@@ -861,11 +1040,10 @@
     return best;
   }
   function updateAlly(a, dt) {
-    syncGear(a);
-    a.hitT -= dt; a.inv -= dt;
+    fitHp(a);
+    a.hitT -= dt; a.inv -= dt; a.pain *= Math.exp(-dt / 40); // pain: 최근에 얼마나 맞았는지
     if (a.down) return;
     a.fireT -= dt; a.thinkT -= dt; a.shopT -= dt; a.selfT -= dt; a.workT -= dt; a.jobT -= dt; a.skipT -= dt;
-    if (a.shopT <= 0) { a.shopT = 1; allyShopping(a); }
     if (a.reloadT > 0) {
       a.reloadT -= dt;
       if (a.reloadT <= 0) { const k = a.weapon, n = Math.min(WEAPONS[k].mag - a.mag[k], a.reserve[k]); a.reloadT = 0; a.mag[k] += n; a.reserve[k] -= n; }
@@ -874,28 +1052,42 @@
     const sniper = a.job === 'sniper', keep = sniper ? 230 : 170, dp = dist(a.x, a.y, player.x, player.y);
     let ax = 0, ay = 0;
     forNear(a.x, a.y, (z) => { const dx = a.x - z.x, dy = a.y - z.y, d = Math.hypot(dx, dy) || 1, f = 1 - (d - z.r) / keep; if (!z.dead && f > 0) { ax += (dx / d) * f * 1.5; ay += (dy / d) * f * 1.5; } }, 5);
-    const danger = Math.hypot(ax, ay) > 0.5, self = danger || a.selfT > 0 || (a.hp < a.maxHp * 0.35 && !!a.target);
+    const danger = Math.hypot(ax, ay) > 0.5, risky = danger || a.selfT > 0 || (a.hp < a.maxHp * 0.35 && !!a.target);
+    if (sniper) {
+      a.stealthCd -= dt;
+      if (a.stealth > 0) { a.stealth -= dt; if (a.stealth <= 0) unhide(a); }
+      // 은신 판단: 포위되거나 위험하면 빠져나가려고, 안전하면 보스·브루트를 기습하려고 쓴다
+      else if (a.stealthCd <= 0 && (risky || (!a.trip && a.target && !a.target.dead && ['boss', 'brute'].includes(a.target.type) && a.hp > a.maxHp * 0.6))) hide(a);
+    }
+    const hidden = a.stealth > 0, self = risky && !hidden;
+    if (a.shopT <= 0) { a.shopT = 1; allyShopping(a, self); }
     // 목표와 무기 고르기
     if (a.thinkT <= 0 || !a.target || a.target.dead) {
-      a.thinkT = 0.25; a.target = null; let bs = Infinity;
+      a.thinkT = 0.25; a.target = null; let bs = Infinity, saved = null;
       for (const z of zombies) {
         if (z.dead) continue;
         const d = dist(a.x, a.y, z.x, z.y); if (d > sight(a)) continue;
-        const v = d - (sniper && !self ? THREAT[z.type] || 0 : 0); // 저격수는 안전할 때 위험한 좀비부터
-        if (v < bs && los(a.x, a.y, z.x, z.y)) { bs = v; a.target = z; }
+        const w = sniper && !self ? sniperValue(a, z) : null, v = d - (w ? w.v : 0);
+        if (v < bs && los(a.x, a.y, z.x, z.y)) { bs = v; a.target = z; saved = w && w.who; }
       }
+      if (saved && saved.hp < saved.maxHp * 0.5) say(a, 'guard', saved === player ? '붙은 좀비는 제가 맡을게요!' : `${saved.name}, 제가 엄호할게요!`, 15);
       if (a.target && a.reloadT <= 0) { const k = allyWeapon(a, dist(a.x, a.y, a.target.x, a.target.y)); if (k !== a.weapon) { a.weapon = k; a.fireT = Math.max(a.fireT, 0.15); } }
     }
     // 직업 일: 안전할 때만. 의사는 위험하면 자기부터 치료
     if (a.job === 'medic' && a.workT <= 0 && a.hp < a.maxHp && (self || a.hp < a.maxHp * 0.5)) heal(a, a);
+    if (sniper) updateScout(a, self, dt);
     if (self) a.goal = null;
     else if (a.jobT <= 0) { a.jobT = 0.4; a.goal = findGoal(a); }
     if (a.goal && a.goal.dead) a.goal = null;
     // 이동
-    if (dp > 260) a.follow = true; else if (dp < 130) a.follow = false;
-    let mx = ax, my = ay, dir = null;
+    // 개인 플레이: 싸울 상대가 있고 건강하면 더 멀리까지 혼자 싸우고, 아니면 가까이 모인다
+    const brave = !!a.target && a.hp > a.maxHp * 0.6;
+    if (dp > (brave ? 480 : 260)) a.follow = true; else if (dp < (brave ? 340 : 130)) a.follow = false;
+    const ghost = hidden && a.trip; // 은신 원정 중에는 좀비 사이를 그대로 지나간다
+    let mx = ghost ? 0 : ax, my = ghost ? 0 : ay, dir = null;
     const g = a.goal;
-    if (g) {
+    if (a.trip) { dir = stepDir(a, a.field); if (!dir) { a.trip = null; a.tripCd = 6; } }
+    else if (g) {
       if (dist(a.x, a.y, g.x, g.y) > (a.job === 'medic' ? 90 : 72)) {
         const key = Math.floor(g.x / TILE) + ',' + Math.floor(g.y / TILE);
         if (g !== player && (a.fieldKey !== key || a.fieldN !== flowN) && (a.fieldKey !== key || !(a.fieldT > elapsed))) { a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [g], true); a.fieldKey = key; a.fieldN = flowN; a.fieldT = elapsed + 0.5; }
@@ -913,15 +1105,17 @@
     if (ml > 0.15) {
       const sp = a.speed * Math.min(1, ml) / ml, pc = idx(Math.floor(a.x / TILE), Math.floor(a.y / TILE));
       moveEnt(a, mx * sp * dt, my * sp * dt); a.walk += dt * 12;
-      if (idx(Math.floor(a.x / TILE), Math.floor(a.y / TILE)) !== pc) flowDirty = true;
+      if (idx(Math.floor(a.x / TILE), Math.floor(a.y / TILE)) !== pc) { flowDirty = true; if (sniper) reveal(a.x, a.y); }
     }
     // 조준과 사격
     const want = a.target ? Math.atan2(a.target.y - a.y, a.target.x - a.x) : ml > 0.15 ? Math.atan2(my, mx) : a.angle;
     a.angle += angDiff(a.angle, want) * Math.min(1, dt * 14);
     const k = a.weapon, w = WEAPONS[k];
     if (a.mag[k] <= 0 || (!a.target && a.mag[k] < w.mag)) { if (a.reloadT <= 0 && a.reserve[k] > 0) a.reloadT = w.reload; }
-    if (a.target && a.reloadT <= 0 && a.fireT <= 0 && a.mag[k] > 0 && Math.abs(angDiff(a.angle, want)) < (sniper ? 0.05 : 0.12)) {
+    if (a.target && a.reloadT <= 0 && a.fireT <= 0 && a.mag[k] > 0 && Math.abs(angDiff(a.angle, want)) < (sniper ? 0.05 : 0.12) && (!hidden || (!a.trip && !danger && a.stealth < stealthTime(a) - 0.5))) {
+      if (hidden) { a.ambush = true; floatText(a.x, a.y - 44, '기습!', '#ffd54a', 16); }
       shoot(a, a);
+      if (hidden) { a.ambush = false; unhide(a); }
       if (canPlay('ally', 90)) sfx[k]();
     }
   }
@@ -946,7 +1140,7 @@
           break;
         }
         if (b.from === 'z') {
-          const hit = humans().find((t) => dist(b.x, b.y, t.x, t.y) < t.r + 6);
+          const hit = humans().find((t) => !(t.stealth > 0) && dist(b.x, b.y, t.x, t.y) < t.r + 6);
           if (hit) { b.dead = true; hurtHuman(hit, b.dmg); blood(b.x, b.y, 6, 80, '#9fd23a'); break; }
           const cx = Math.floor(b.x / TILE), cy = Math.floor(b.y / TILE), st = structAt[idx(cx, cy)];
           if (st) { b.dead = true; damageStruct(st, b.dmg); blood(b.x, b.y, 6, 80, '#9fd23a'); }
@@ -962,6 +1156,7 @@
             const armored = z.type === 'armored';
             if (armored) for (let i = 0; i < 3; i++) part(b.x, b.y, rand(-120, 120), rand(-120, 120), 0.18, 2, '#dfe8ff', 4, true);
             damageZombie(z, b.dmg * (armored ? 0.5 : 1), (b.vx / sp) * 90, (b.vy / sp) * 90, b.owner);
+            if (b.owner && b.owner.job === 'sniper' && !z.dead) markZombie(b.owner, z);
             if (b.pierce > 0) b.pierce--; else { b.dead = true; return true; }
           }
         });
@@ -975,8 +1170,10 @@
   const keys = {};
   const mouse = { x: 0, y: 0, down: false, wx: 0, wy: 0 };
   window.addEventListener('keydown', (e) => {
+    if (codexOpen) { if (e.code === 'Escape' || e.code === 'KeyH') toggleCodex(false); return; }
     if (state !== 'play') return;
     keys[e.code] = true;
+    if (e.code === 'KeyH' && !shopOpen) { for (const k in keys) keys[k] = false; toggleCodex(true); return; }
     if (e.code === 'KeyB') { toggleShop(); return; }
     if (shopOpen) { if (e.code === 'Escape') toggleShop(false); return; }
     if (e.code === 'Escape') { if (placing) placing = null; else paused = !paused; }
@@ -992,13 +1189,13 @@
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; if (state === 'play' && !shopOpen) paused = true; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; if (state === 'play' && !shopOpen && !codexOpen) paused = true; });
   cv.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
   cv.addEventListener('mousedown', (e) => {
     audio();
     mouse.x = e.clientX; mouse.y = e.clientY;
     mouse.wx = camX + mouse.x / view; mouse.wy = camY + mouse.y / view;
-    if (state !== 'play' || shopOpen) return;
+    if (state !== 'play' || shopOpen || codexOpen) return;
     if (paused) { paused = false; return; }
     if (e.button === 2) { placing = null; return; }
     if (placing) { placeAt(Math.floor(mouse.wx / TILE), Math.floor(mouse.wy / TILE)); return; }
@@ -1068,6 +1265,50 @@
     item(g4, '방탄 조끼', hpPrice, `최대 체력 +25 (현재 ${player.maxHp})`, cash >= hpPrice, () => { cash -= hpPrice; maxHpBuys++; player.maxHp += 25; player.hp += 25; sfx.buy(); renderShop(); });
   }
 
+  // ================= 도감 UI =================
+  const JOB_INFO = {
+    medic: ['많이 다친 사람을 찾아가 1초마다 치료해요.', '위험해지면 자기부터 치료하며 피해요.', '돈: 기관단총 → 방탄복 → 돌격소총 → 유탄발사기', '레벨업: 치료량 증가'],
+    mechanic: ['망가진 터렛과 바리케이드를 무료로 고쳐요.', '자기 돈으로 많이 싸우는 터렛부터 업그레이드해요.', '돈: 기관단총 → 터렛 → 자기 장비', '레벨업: 수리 속도, 업그레이드 할인'],
+    sniper: ['표식: 위험한 좀비가 6초 동안 모두에게 피해를 30% 더 받아요.', '경계 사격: 위급한 사람에게 붙은 좀비부터 쏴요.', '정찰: 한가하면 안 가 본 곳을 둘러보고, 찾은 것의 방향을 알려 줘요.', '은신: 5초 동안 좀비가 못 보고, 첫 발은 4배 피해로 기습해요.', '레벨업: 사거리, 정찰 범위, 은신 시간'],
+  };
+  function portrait(draw, scale) {
+    const c = document.createElement('canvas'), keep = ctx; c.width = c.height = 112;
+    ctx = c.getContext('2d'); ctx.translate(56, 56); ctx.scale(scale, scale);
+    try { draw(); } finally { ctx = keep; }
+    return c;
+  }
+  function renderCodex() {
+    document.querySelectorAll('#codex-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === codexTab));
+    const body = $('codex-body'); body.innerHTML = '';
+    const card = (pic, title, lines, locked) => {
+      const d = document.createElement('div'); d.className = 'entry' + (locked ? ' locked' : '');
+      if (pic) d.appendChild(pic); else { const q = document.createElement('div'); q.className = 'unknown'; q.textContent = '?'; d.appendChild(q); }
+      const t = document.createElement('div'); t.innerHTML = `<h4>${title}</h4>` + lines.map((l) => `<p>${l}</p>`).join('');
+      d.appendChild(t); body.appendChild(d);
+    };
+    if (codexTab === 'ally') {
+      $('codex-note').textContent = '5웨이브에 처음, 그 뒤 10웨이브마다 생존자가 맵 어딘가에 나타나요. 다가가면 합류하고, 쓰러지면 동료 부활 키트로 살릴 수 있어요. 무기와 방탄복은 각자 번 돈으로 사요. 직업 설명은 그 동료를 구하면 열려요.';
+      for (const k of Object.keys(JOBS)) if (!codexSeen.has('job:' + k)) card(null, '???', ['아직 구하지 못한 동료예요'], true); else card(portrait(() => drawHuman({ x: 0, y: 0, angle: -0.5, walk: 0, weapon: k === 'sniper' ? 'rifle' : 'smg', job: k, color: JOBS[k].color }), 2.1), JOBS[k].name, JOB_INFO[k]);
+    } else {
+      const all = Object.keys(ZINFO);
+      $('codex-note').textContent = `처음 만난 좀비가 하나씩 추가돼요. (${all.filter((k) => codexSeen.has(k)).length} / ${all.length})`;
+      for (const k of all) {
+        if (!codexSeen.has(k)) { card(null, '???', ['아직 만나지 못했어요'], true); continue; }
+        const T = ZT[k], I = ZINFO[k];
+        const z = { type: k, x: 0, y: 0, r: T.r, angle: 0.5, t: 0.4, hitT: 0, buffT: 0, windT: 0, dashT: 0, skillT: 0, body: T.body, shirt: T.shirt[0], hp: 1, maxHp: 1 };
+        card(portrait(() => drawZombie(z), Math.min(2.4, 34 / T.r / (k === 'boss' ? 1.3 : 1))), I[0], [I[1], `<b>공략</b> ${I[2]}`, `<small>기본 체력 ${T.hp} · 속도 ${T.speed[1]} · 공격력 ${T.dmg || '폭발'}</small>`]);
+      }
+    }
+  }
+  function toggleCodex(force) {
+    codexOpen = force ?? !codexOpen; mouse.down = false;
+    $('codex').classList.toggle('hidden', !codexOpen);
+    if (codexOpen) { placing = null; renderCodex(); }
+  }
+  $('codex-close').onclick = () => toggleCodex(false);
+  $('codex-btn').onclick = () => toggleCodex(true);
+  document.querySelectorAll('#codex-tabs button').forEach((b) => b.onclick = () => { codexTab = b.dataset.k; renderCodex(); });
+
   // ================= 업데이트 =================
   function updatePlayer(dt) {
     let mx = 0, my = 0;
@@ -1077,7 +1318,7 @@
     if (ml > 0) { mx /= ml; my /= ml; player.walk += dt * 12; }
     const pcx = Math.floor(player.x / TILE), pcy = Math.floor(player.y / TILE);
     moveEnt(player, mx * player.speed * dt, my * player.speed * dt);
-    if (Math.floor(player.x / TILE) !== pcx || Math.floor(player.y / TILE) !== pcy) flowDirty = true;
+    if (Math.floor(player.x / TILE) !== pcx || Math.floor(player.y / TILE) !== pcy) { flowDirty = true; reveal(player.x, player.y); }
     player.angle = Math.atan2(mouse.wy - player.y, mouse.wx - player.x);
     player.fireT -= dt;
     if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { player.reloadT = 0; finishReload(); } }
@@ -1089,7 +1330,7 @@
         p.dead = true; sfx.pickup();
         if (p.type === 'hp') { player.hp = Math.min(player.maxHp, player.hp + 30); floatText(p.x, p.y - 16, '체력 +30', '#ff7a8a'); }
         else if (p.type === 'cash') { cash += p.amt; floatText(p.x, p.y - 16, '+$' + fmt(p.amt), '#9fe68a', 18); }
-        else if (p.type === 'kit') { hasKit = true; msg = { text: '부활 키트 획득! 쓰러진 동료 옆에서 E', t: 3 }; }
+        else if (p.type === 'kit') { hasKit = true; msg = { text: '동료 부활 키트 획득! 쓰러진 동료 옆에서 E', t: 3 }; }
         else { for (const k of WEAPON_ORDER.slice(1)) if (player.owned[k]) player.reserve[k] += WEAPONS[k].mag; floatText(p.x, p.y - 16, '탄약 보급', '#ffd54a'); }
       }
       if (!p.keep && p.t > 25) p.dead = true;
@@ -1131,6 +1372,8 @@
     rings = rings.filter((r) => r.life > 0);
     hurtFlash = Math.max(0, hurtFlash - dt * 0.9);
     if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+    if (codexNew) { codexNew.t -= dt; if (codexNew.t <= 0) codexNew = null; }
+    if (radio) { radio.t -= dt; if (radio.t <= 0) radio = null; }
   }
 
   // ================= 그리기 =================
@@ -1299,7 +1542,7 @@
     for (const a of allies) if (a.down && inView(a.x, a.y)) drawBody(a);
     for (const z of zombies) if (inView(z.x, z.y)) drawZombie(z);
     for (const v of survivors) if (inView(v.x, v.y)) drawHuman(v);
-    for (const a of allies) if (!a.down && inView(a.x, a.y)) drawHuman(a);
+    for (const a of allies) if (!a.down && inView(a.x, a.y)) { if (a.stealth > 0) ctx.globalAlpha = 0.35; drawHuman(a); ctx.globalAlpha = 1; }
     drawHuman(player);
     for (const s of structures) if (s.type !== 'barricade' && inView(s.x, s.y)) drawStruct(s);
     // 총알
@@ -1328,6 +1571,14 @@
     for (const p of glowParts) { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.5 + p.life / p.max * 0.5), 0, Math.PI * 2); ctx.fill(); }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     for (const r of rings) { const k = 1 - r.life / r.max; ctx.strokeStyle = `rgba(${r.color},${(1 - k) * 0.7})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (0.2 + k * 0.8), 0, Math.PI * 2); ctx.stroke(); }
+    // 저격수 표식
+    for (const z of zombies) {
+      if (!(z.markT > 0) || !inView(z.x, z.y)) continue;
+      const q = z.r * (z.type === 'boss' ? 1.55 : 1) + 9 + Math.sin(now / 120) * 2;
+      ctx.globalAlpha = Math.min(1, z.markT); ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.moveTo(z.x + i * q, z.y + j * q * 0.45); ctx.lineTo(z.x + i * q, z.y + j * q); ctx.lineTo(z.x + i * q * 0.45, z.y + j * q); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
     // 떠오르는 글자
     for (const t of texts) { ctx.globalAlpha = Math.min(1, t.life * 2); txt(t.text, t.x, t.y, t.size, t.color); }
     ctx.globalAlpha = 1;
@@ -1342,7 +1593,7 @@
     }
     // E 상호작용 안내
     const body = nearestBody();
-    if (body) txt(hasKit ? 'E: 부활' : '부활 키트 필요', body.x, body.y - 48, 14, hasKit ? '#7fffc0' : '#ff8070');
+    if (body) txt(hasKit ? 'E: 부활' : '동료 부활 키트 필요', body.x, body.y - 48, 14, hasKit ? '#7fffc0' : '#ff8070');
     const ns = body ? null : nearestStruct(), ic = interactCost(ns);
     if (ic) txt(`E: ${ic.label} $${ic.cost}`, ns.x, ns.y - 40, 13, cash >= ic.cost ? '#ffd54a' : '#ff8070');
   }
@@ -1402,9 +1653,9 @@
     if (phase === 'break') txt(`다음 웨이브까지 ${Math.ceil(breakT)}초  ·  N: 바로 시작`, 22, 60, 15, '#9fe68a', 'left', 700);
     else txt(`남은 좀비 ${toSpawn + bossQueue + zombies.length}`, 22, 60, 15, '#ff9a8a', 'left', 700);
     txt(`처치 ${fmt(kills)}  ·  점수 ${fmt(score)}`, 22, 84, 13, 'rgba(255,255,255,0.6)', 'left', 600);
-    // 부활 키트와 동료 상태
+    // 동료 부활 키트와 동료 상태
     let ly = 108;
-    if (hasKit) { txt('부활 키트 보유', 22, ly, 13, '#7fffc0', 'left', 700); ly += 22; }
+    if (hasKit) { txt('동료 부활 키트 보유', 22, ly, 13, '#7fffc0', 'left', 700); ly += 22; }
     allies.slice(0, 6).forEach((a) => {
       txt(`${JOBS[a.job].name} ${a.name}`, 22, ly, 13, a.down ? '#ff9a8a' : '#8fd0ff', 'left', 700);
       if (a.down) txt(`Lv${a.lvl} · 쓰러짐`, 112, ly, 12, '#ff9a8a', 'left', 600);
@@ -1412,7 +1663,7 @@
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(112, ly - 4, 64, 8);
         ctx.fillStyle = a.hp / a.maxHp > 0.35 ? '#7fdc6a' : '#ff5a40'; ctx.fillRect(112, ly - 4, 64 * (a.hp / a.maxHp), 8);
         ctx.fillStyle = '#ffd54a'; ctx.fillRect(112, ly + 5, 64 * (a.xp / xpNeed(a.lvl)), 2);
-        txt(`Lv${a.lvl} · $${fmt(a.cash)} · ${WEAPONS[a.weapon].name}`, 184, ly, 12, 'rgba(255,255,255,0.75)', 'left', 600);
+        txt(`Lv${a.lvl} · $${fmt(a.cash)} · ${a.stealth > 0 ? '은신' : a.trip ? '정찰 중' : WEAPONS[a.weapon].name}`, 184, ly, 12, 'rgba(255,255,255,0.75)', 'left', 600);
       }
       ly += 20;
     });
@@ -1449,10 +1700,12 @@
       if (cur && player.reloadT > 0) { ctx.fillStyle = '#d9c27a'; ctx.fillRect(x + 6, y + 42, (slotW - 12) * (1 - player.reloadT / WEAPONS[k].reload), 3); }
     });
     // 도움말
-    if (wide) txt('B 상점 · F 바리케이드 · G 지뢰 · E 업그레이드/수리 · R 재장전', cssW - 22, cssH - 22, 12, 'rgba(255,255,255,0.5)', 'right', 600);
+    if (wide) txt('B 상점 · H 도감 · F 바리케이드 · G 지뢰 · E 업그레이드/수리 · R 재장전', cssW - 22, cssH - 22, 12, 'rgba(255,255,255,0.5)', 'right', 600);
     if (placing) txt(`${BUILD[placing].name} 설치 중 ($${BUILD[placing].price}) — 클릭: 설치 · 우클릭/Esc: 취소`, cssW / 2, wide ? cssH - 86 : cssH - 140, wide ? 15 : 12, '#9fe68a');
     // 미니맵
     drawMinimap();
+    // 동료 무전
+    if (radio) { ctx.globalAlpha = Math.min(1, radio.t * 2); txt(radio.text, cssW / 2, cssH - 178, wide ? 18 : 15, '#8fe0ff'); ctx.globalAlpha = 1; }
     // 메시지
     if (msg) { ctx.globalAlpha = Math.min(1, msg.t * 2); txt(msg.text, cssW / 2, cssH * 0.28, msg.big ? 38 : 20, msg.big ? '#e8d9a0' : '#fff', 'center', 900); [...(msg.info || []).map((l) => [l, '#8fd0ff']), ...(msg.sub || []).map((l) => ['새로운 적: ' + l, '#ff9a8a'])].forEach(([l, c], i) => txt(l, cssW / 2, cssH * 0.28 + 38 + i * 24, 15, c)); ctx.globalAlpha = 1; }
     if (paused) {
@@ -1474,14 +1727,17 @@
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x - 4, y - 4, size + 8, size + 8);
     ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 0.85;
     ctx.drawImage(MAP.mini, x, y, size, size);
+    ctx.globalAlpha = 1; ctx.drawImage(fogCv, x, y, size, size);
     ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true;
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(x + camX * s, y + camY * s, VW * s, VH * s);
     for (const st of structures) { ctx.fillStyle = st.type === 'barricade' ? '#b08a50' : '#60c0ff'; ctx.fillRect(x + st.x * s - 1.5, y + st.y * s - 1.5, 3, 3); }
-    for (const z of zombies) { ctx.fillStyle = z.type === 'boss' ? '#ff00ff' : '#ff3a2a'; const r = z.type === 'boss' ? 4 : 2; ctx.fillRect(x + z.x * s - r / 2, y + z.y * s - r / 2, r, r); }
+    for (const z of zombies) { if (!isExplored(z.x, z.y)) continue; ctx.fillStyle = z.type === 'boss' ? '#ff00ff' : '#ff3a2a'; const r = z.type === 'boss' ? 4 : 2; ctx.fillRect(x + z.x * s - r / 2, y + z.y * s - r / 2, r, r); }
     // 동료·생존자와 동료가 떨군 돈은 일부러 표시하지 않는다
-    for (const p of pickups) { if (p.type === 'cash') continue; if (p.type === 'kit') { ctx.fillStyle = '#3fffb0'; ctx.fillRect(x + p.x * s - 2.5, y + p.y * s - 2.5, 5, 5); continue; } ctx.fillStyle = '#ffd54a'; ctx.fillRect(x + p.x * s - 1, y + p.y * s - 1, 2, 2); }
+    for (const p of pickups) { if (p.type === 'cash' || !isExplored(p.x, p.y)) continue; if (p.type === 'kit') { ctx.fillStyle = '#3fffb0'; ctx.fillRect(x + p.x * s - 2.5, y + p.y * s - 2.5, 5, 5); continue; } ctx.fillStyle = '#ffd54a'; ctx.fillRect(x + p.x * s - 1, y + p.y * s - 1, 2, 2); }
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + player.x * s, y + player.y * s, 3, 0, Math.PI * 2); ctx.fill();
     txt(MAP.regionName(player.x, player.y), x + size / 2, y + size + 18, 14, '#e8d9a0');
+    txt(`탐험 ${Math.floor(exploredN / (MW * MH) * 100)}%`, x + size / 2, y + size + 36, 11, 'rgba(255,255,255,0.6)', 'center', 600);
+    if (codexNew) { ctx.globalAlpha = Math.min(1, codexNew.t * 2); txt('도감 추가: ' + codexNew.names.join(', '), cssW - 18, y + size + 58, 12, '#ffd54a', 'right'); ctx.globalAlpha = 1; }
   }
 
   // ================= 화면 전환 =================
@@ -1535,8 +1791,8 @@
     const tx = clamp(player.x + clamp(leadX, -160, 160) - VW / 2, 0, Math.max(0, WW - VW)), ty = clamp(player.y + clamp(leadY, -120, 120) - VH / 2, 0, Math.max(0, WH - VH));
     camX += (tx - camX) * Math.min(1, dt * 8); camY += (ty - camY) * Math.min(1, dt * 8);
     mouse.wx = camX + mouse.x / view; mouse.wy = camY + mouse.y / view;
-    if (state === 'play' && !paused && !shopOpen) update(dt);
-    if (!paused && !shopOpen) updateFx(dt);
+    if (state === 'play' && !paused && !shopOpen && !codexOpen) update(dt);
+    if (!paused && !shopOpen && !codexOpen) updateFx(dt);
     if (shopOpen) $('shop-cash').textContent = '$ ' + fmt(cash);
     drawWorld(now);
     drawHUD(now);
