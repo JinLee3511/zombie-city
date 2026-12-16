@@ -99,7 +99,7 @@
   const BUILD = {
     barricade: { name: '바리케이드', price: 60,   hp: 380, desc: '길을 막는 벽 · 좀비가 부숴야 통과 (단축키 F)' },
     mine:      { name: '지뢰',       price: 100,  desc: '밟으면 큰 폭발 (단축키 G)' },
-    mg:        { name: '기관총 터렛', price: 500,  hp: 320, range: 340, rate: 0.13, dmg: 16, upg: [400, 800], desc: '자동 조준 연사 · E로 업그레이드' },
+    mg:        { name: '기관총 터렛', price: 500,  hp: 320, range: 340, rate: 0.13, dmg: 16, upg: [400, 800], desc: '자동 조준 연사 · E 업그레이드, T 수리' },
     cannon:    { name: '캐논 터렛',  price: 1400, hp: 460, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: [900, 1800], desc: '느리지만 광역 폭발 포탄' },
   };
   const ZT = {
@@ -114,6 +114,7 @@
     screamer:{ hp: 95,   speed: [62, 72],   r: 13, dmg: 6,  reward: 35,  body: '#b9bfae', shirt: ['#4a3a5a'] },
     splitter:{ hp: 150,  speed: [52, 60],   r: 17, dmg: 12, reward: 30,  body: '#8f6a7a', shirt: ['#5a3a48'] },
     healer:  { hp: 130,  speed: [54, 62],   r: 14, dmg: 6,  reward: 40,  body: '#6fa08a', shirt: ['#d5d8d0'] },
+    wrecker: { hp: 260,  speed: [46, 54],   r: 18, dmg: 20, reward: 50,  body: '#7a7468', shirt: ['#3a3f46'] },
     boss:    { hp: 3600, speed: [56, 60],   r: 23, dmg: 42, reward: 600, body: '#3f4f33', shirt: ['#2a1a1a'] },
   };
 
@@ -121,7 +122,7 @@
   const DEBUT = {
     2: ['러너 — 빠르게 달려듦', '크롤러 — 떼로 기어옴'], 4: ['스피터 — 산성액을 뱉음', '방탄 좀비 — 총알 피해 절반, 폭발에 약함'],
     5: ['브루트 — 아주 튼튼함', '돌진 좀비 — 멈칫한 뒤 돌진'], 6: ['부머 — 다가와 자폭', '스크리머 — 비명으로 주변 좀비 가속'],
-    7: ['분열 좀비 — 죽으면 크롤러 3마리'], 8: ['치유 좀비 — 주변 좀비를 회복시킴'],
+    7: ['분열 좀비 — 죽으면 크롤러 3마리', '파괴자 — 멀리서 돌을 던져 터렛을 부숨'], 8: ['치유 좀비 — 주변 좀비를 회복시킴'],
   };
 
   // ================= 도감 =================
@@ -136,6 +137,7 @@
     boomer: ['부머', '가까이 오면 터져서 사람과 설치물을 다치게 해요.', '멀리서 터뜨리면 주변 좀비도 같이 죽어요.'],
     screamer: ['스크리머', '비명을 질러 주변 좀비를 빠르게 해요.', '무리보다 먼저 잡으세요.'],
     splitter: ['분열 좀비', '죽으면 크롤러 3마리로 나뉘어요.', '붙기 전에 멀리서 잡으세요.'],
+    wrecker: ['파괴자', '사람보다 터렛을 먼저 노리고, 기관총 터렛보다 먼 거리에서 돌을 던져요.', '터렛만 믿지 말고 직접 나가서 잡으세요. 저격수도 먼저 노려요.'],
     healer: ['치유 좀비', '주변 좀비의 체력을 회복시켜요.', '이 좀비부터 잡아야 나머지가 죽어요.'],
     boss: ['거대 좀비', '5웨이브마다 나와요. 체력과 공격력이 아주 높아요.', '저격수의 표식이 붙었을 때 집중 사격하세요.'],
   };
@@ -149,9 +151,9 @@
     try { localStorage.setItem(CODEX_KEY, JSON.stringify([...codexSeen])); } catch {}
   }
 
-  // ================= 난이도 (하나로 통합, 예전 '어려움' 값) =================
+  // ================= 난이도 (하나로 통합, 예전 '어려움'보다 아주 조금 낮음) =================
   // hp/spd/dmg/count: 좀비 배율, spawn: 등장 간격 배율, grow: 웨이브당 성장 배율, brk: 쉬는 시간(초)
-  const D = { hp: 1.8, spd: 1.2, dmg: 1.7, count: 1.6, spawn: 0.62, grow: 1.5, cash: 200, brk: 10, eliteWave: 4 };
+  const D = { hp: 1.7, spd: 1.2, dmg: 1.6, count: 1.5, spawn: 0.65, grow: 1.5, cash: 250, brk: 10, eliteWave: 4 };
 
   // ================= 기록 (브라우저 localStorage) =================
   const REC_KEY = 'last-block-records', NAME_KEY = 'last-block-name';
@@ -171,7 +173,7 @@
   let player, zombies, bullets, particles, glowParts, texts, structures, mines, pickups, lights;
   let cash, kills, score, wave, phase, breakT, toSpawn, spawnT, bossQueue, elapsed, streak, streakT, shakeT, shakeAmp, blastCd, hurtFlash, camX, camY;
   let rings = [], births = [], shopNote = '';
-  let allies = [], survivors = [], hasKit = false, kitWave = 2, allyNo = 0, radio = null;
+  let allies = [], survivors = [], hasKit = false, kitWave = 2, allyNo = 0, radio = null, supplyT = 0;
   let waveTotal = 0, placing = null, flowT = 0, msg = null, maxHpBuys = 0;
 
   // 탐험: 가 본 곳만 미니맵에 보인다
@@ -191,11 +193,11 @@
 
   function newGame() {
     player = { x: START.x, y: START.y, r: 14, hp: 100, maxHp: 100, speed: 215, angle: 0, weapon: 'pistol', owned: { pistol: true },
-      mag: { pistol: 12 }, reserve: { pistol: Infinity }, fireT: 0, reloadT: 0, walk: 0, inv: 0 };
+      mag: { pistol: 12 }, reserve: { pistol: Infinity }, fireT: 0, reloadT: 0, walk: 0, inv: 0, lvl: 1, xp: 0, rollT: 0, rollCd: 0, rollX: 0, rollY: 0 };
     zombies = []; bullets = []; particles = []; glowParts = []; texts = []; mines = []; pickups = []; lights = [];
     for (const s of structures || []) structAt[s.i] = null;
     structures = []; rings = []; births = []; shopNote = '';
-    allies = []; survivors = []; hasKit = false; kitWave = randi(2, 3); allyNo = 0; jobBag = []; radio = null;
+    allies = []; survivors = []; hasKit = false; kitWave = randi(2, 3); allyNo = 0; jobBag = []; radio = null; supplyT = 0;
     MAP.clearDecals();
     cash = D.cash; kills = 0; score = 0; wave = 0; phase = 'break'; breakT = 20; toSpawn = 0; spawnT = 0; bossQueue = 0;
     elapsed = 0; streak = 0; streakT = 0; shakeT = 0; shakeAmp = 0; blastCd = 0; hurtFlash = 0; placing = null; maxHpBuys = 0;
@@ -360,7 +362,7 @@
     if (!owner) { streak++; streakT = 2.2; }
     const mult = owner ? 1 : 1 + Math.min(3, Math.floor(streak / 8) * 0.5);
     const gain = Math.round(z.reward * mult);
-    if (owner) { owner.cash += gain; owner.kills++; gainXp(owner, Math.max(1, ZT[z.type].reward / 15)); } else cash += gain;
+    if (owner) { owner.cash += gain; owner.kills++; gainXp(owner, Math.max(1, ZT[z.type].reward / 15)); } else { cash += gain; if (gunHit) gainPlayerXp(Math.max(1, ZT[z.type].reward / 15)); }
     score += gain;
     floatText(z.x, z.y - 20, '+$' + gain, owner ? '#8fd0ff' : mult > 1 ? '#ffd54a' : '#9fe68a', z.type === 'boss' ? 26 : 14);
     blood(z.x, z.y, z.type === 'boss' ? 40 : 14, 220);
@@ -377,7 +379,8 @@
   function dropPickup(x, y, type, extra) { pickups.push({ x, y, type, t: 0, ...extra }); }
 
   function hurtPlayer(d) {
-    if (state !== 'play' || d <= 0) return;
+    if (state !== 'play' || d <= 0 || player.inv > 0) return;
+    player.inv = HIT_GUARD;
     player.hp -= d; hurtFlash = Math.min(0.6, hurtFlash + 0.25 + d / 80); addShake(1.5);
     blood(player.x, player.y, 6, 120); sfx.hurt();
     if (player.hp <= 0) { player.hp = 0; gameOver(); }
@@ -396,6 +399,30 @@
     }
   }
   let flowDirty = false, flowN = 0; // flowN: 설치물이 바뀔 때마다 증가
+
+  // ---------- 플레이어: 구르기와 레벨 ----------
+  // 무적은 구르기 앞부분 0.22초뿐이고 다시 쓰려면 1.8초 걸린다. 누르고 있어도 이어지지 않는다
+  const HIT_GUARD = 0.5, ROLL = { time: 0.34, inv: 0.22, speed: 560, cd: 1.8 };
+  function roll() {
+    if (player.rollCd > 0) return;
+    let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+    if (!x && !y) { x = Math.cos(player.angle); y = Math.sin(player.angle); }
+    const l = Math.hypot(x, y); player.rollX = x / l; player.rollY = y / l;
+    player.rollT = ROLL.time; player.rollCd = ROLL.cd; player.inv = Math.max(player.inv, ROLL.inv);
+    noise(0.12, 0.12, 700);
+    for (let i = 0; i < 8; i++) part(player.x, player.y, rand(-70, 70), rand(-70, 70), 0.35, 4, 'rgba(180,170,150,0.6)', 4);
+  }
+  const playerXp = (l) => 20 * l;
+  const playerDmg = () => 1 + 0.05 * (player.lvl - 1);
+  let gunHit = false; // 지금 처리 중인 피해가 플레이어가 직접 쏜 것인지 (터렛 처치는 경험치가 없다)
+  function gainPlayerXp(n) {
+    player.xp += n; let up = 0;
+    while (player.xp >= playerXp(player.lvl)) { player.xp -= playerXp(player.lvl); player.lvl++; up++; }
+    if (!up) return;
+    player.maxHp += 8 * up; player.hp += 8 * up;
+    floatText(player.x, player.y - 34, `Lv${player.lvl}! 체력 +${8 * up} · 공격력 +${5 * up}%`, '#ffd54a', 16);
+    rings.push({ x: player.x, y: player.y, r: 60, color: '255,213,74', life: 0.6, max: 0.6 }); sfx.pickup();
+  }
 
   // ---------- 사격 ----------
   function weaponDef() { return WEAPONS[player.weapon]; }
@@ -436,7 +463,7 @@
     const a = e.angle, mx = e.x + Math.cos(a) * 26, my = e.y + Math.sin(a) * 26;
     for (let p = 0; p < w.pellets; p++) {
       const ang = a + rand(-spread, spread), sp = w.speed * rand(0.92, 1.05);
-      bullets.push({ x: mx, y: my, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: w.dmg * (sn ? 3 : 1) * (owner && owner.ambush ? AMBUSH : 1) * (owner ? lvlDmg(owner) : 1), life: w.explode ? 1.2 : 0.75, pierce: w.pierce, hits: [], explode: w.explode || 0, from: 'p', owner, kind: w.explode ? 'grenade' : 'bullet' });
+      bullets.push({ x: mx, y: my, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: w.dmg * (sn ? 3 : 1) * (owner && owner.ambush ? AMBUSH : 1) * (owner ? lvlDmg(owner) : playerDmg()), life: w.explode ? 1.2 : 0.75, pierce: w.pierce, hits: [], explode: w.explode || 0, from: 'p', owner, kind: w.explode ? 'grenade' : 'bullet' });
     }
     addLight(mx, my, 200, 0.9, 0.06);
     part(mx, my, Math.cos(a) * 60, Math.sin(a) * 60, 0.06, 10, '#fff3b0', 0, true);
@@ -461,6 +488,7 @@
     if (w >= 6) pool.push(['screamer', 0.8]);
     if (w >= 7) pool.push(['splitter', 0.6 + w * 0.12]);
     if (w >= 8) pool.push(['healer', 0.8]);
+    if (w >= 7) pool.push(['wrecker', 0.5 + w * 0.06]);
     let t = pool.reduce((s, p) => s + p[1], 0), r = Math.random() * t;
     for (const [k, v] of pool) if ((r -= v) <= 0) return k;
     return 'walker';
@@ -563,6 +591,19 @@
       else if (z.windT > 0) { z.windT -= dt; mv = 0; tx = Math.cos(z.dashA); ty = Math.sin(z.dashA); if (z.windT <= 0) z.dashT = 0.75; }
       else if (z.skillT <= 0 && dp > 90 && dp < 380 && walkClear(z.x, z.y, tgt.x, tgt.y)) { z.skillT = 4.5; z.windT = 0.6; z.dashA = Math.atan2(dyp, dxp); }
     }
+    // 파괴자: 터렛이 보이면 사거리 밖에서 멈춰 돌을 던진다
+    if (z.type === 'wrecker') {
+      if (z.aim && z.aim.dead) z.aim = null;
+      if (z.skillT <= 0) { z.skillT = 0.5; z.aim = null; let bd = 480; for (const s of structures) { if (s.dead || s.type === 'barricade') continue; const d = dist(z.x, z.y, s.x, s.y); if (d < bd && los(z.x, z.y, s.x, s.y)) { bd = d; z.aim = s; } } }
+      if (z.aim && dp > 90) {
+        mv = 0; blockStruct = null; tx = z.aim.x - z.x; ty = z.aim.y - z.y; z.shootT -= dt;
+        if (z.shootT <= 0) {
+          z.shootT = rand(2.4, 3); z.lunge = 0.15;
+          const a = Math.atan2(ty, tx);
+          bullets.push({ x: z.x, y: z.y, vx: Math.cos(a) * 330, vy: Math.sin(a) * 330, dmg: z.dmg * 0.7, sdmg: z.dmg * 1.5, life: 1.7, from: 'z', kind: 'rock', hits: [] });
+        }
+      }
+    }
     // 스피터: 거리 유지 후 산성액 발사
     if (z.type === 'spitter' && dp < 300 && los(z.x, z.y, tgt.x, tgt.y)) {
       mv = dp < 200 ? -z.speed * 0.6 : 0; tx = dxp; ty = dyp;
@@ -633,11 +674,14 @@
     } else if (mines.some((m) => m.cx === cx && m.cy === cy)) return false;
     return true;
   }
+  // 터렛은 지금 세워 둔 수만큼 15%씩 비싸진다 (부서지면 다시 내려간다)
+  const turretCount = () => structures.filter((s) => !s.dead && s.type !== 'barricade').length;
+  const buildPrice = (k) => (k === 'mg' || k === 'cannon' ? Math.round(BUILD[k].price * Math.pow(1.15, turretCount()) / 10) * 10 : BUILD[k].price);
   function placeAt(cx, cy) {
-    const B = BUILD[placing];
-    if (cash < B.price) { sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; placing = null; return; }
+    const B = BUILD[placing], price = buildPrice(placing);
+    if (cash < price) { sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; placing = null; return; }
     if (!canPlace(cx, cy)) { sfx.nope(); return; }
-    cash -= B.price;
+    cash -= price;
     const x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
     if (placing === 'mine') mines.push({ x, y, cx, cy, t: 0, armed: 0.6 });
     else {
@@ -706,21 +750,21 @@
     for (const s of structures) { const d = dist(s.x, s.y, player.x, player.y); if (d < bd) { bd = d; bs = s; } }
     return bs;
   }
-  function interactCost(s) {
-    if (!s) return null;
-    if (s.type === 'barricade') return s.hp < s.maxHp ? { cost: 25, label: '수리' } : null;
-    if (s.lvl < 3) return { cost: BUILD[s.type].upg[s.lvl - 1], label: `업그레이드 Lv${s.lvl}→${s.lvl + 1}` };
-    return s.hp < s.maxHp ? { cost: REPAIR_COST, label: '수리' } : null;
+  const upgradeInfo = (s) => (s && s.type !== 'barricade' && s.lvl < 3 ? { cost: BUILD[s.type].upg[s.lvl - 1], label: `업그레이드 Lv${s.lvl}→${s.lvl + 1}` } : null);
+  const repairInfo = (s) => (s && s.hp < s.maxHp ? { cost: s.type === 'barricade' ? 25 : REPAIR_COST, label: '수리' } : null);
+  function pay(cost) { if (cash >= cost) { cash -= cost; return true; } sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; return false; }
+  function repair() { // T: 수리만
+    const s = nearestStruct(), c = repairInfo(s);
+    if (!c || !pay(c.cost)) return;
+    s.hp = s.maxHp; floatText(s.x, s.y - 30, '수리 완료', '#9fe68a', 15); sfx.buy();
   }
   function interact() {
     const body = nearestBody();
     if (body) { if (hasKit) reviveAlly(body); else { sfx.nope(); msg = { text: '동료 부활 키트가 필요해요 — 도시에서 찾을 수 있어요', t: 2 }; } return; }
-    const s = nearestStruct(), c = interactCost(s);
-    if (!c) return;
-    if (cash < c.cost) { sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; return; }
-    cash -= c.cost;
-    if (c.label === '수리') s.hp = s.maxHp;
-    else { s.lvl++; const st = turretStats(s); s.maxHp = st.maxHp; s.hp = st.maxHp; floatText(s.x, s.y - 30, 'LEVEL ' + s.lvl, '#ffd54a', 18); }
+    const s = nearestStruct(), c = upgradeInfo(s);
+    if (!c) { repair(); return; } // 더 올릴 게 없으면 E로도 수리
+    if (!pay(c.cost)) return;
+    s.lvl++; s.maxHp = s.hp = turretStats(s).maxHp; floatText(s.x, s.y - 30, 'LEVEL ' + s.lvl, '#ffd54a', 18);
     sfx.buy();
   }
 
@@ -753,7 +797,7 @@
     mechanic: { name: '정비공', color: '#c9772e', range: 520, info: '설치물을 고치고, 자기 돈으로 터렛을 업그레이드해요' },
     sniper:   { name: '저격수', color: '#3f5f3a', range: 780, info: '위험한 적에 표식을 남기고, 위급한 사람을 지키고, 주변을 정찰해요' },
   };
-  const THREAT = { boss: 900, healer: 500, screamer: 480, spitter: 420, charger: 380, brute: 320, boomer: 300, armored: 220, splitter: 200 };
+  const THREAT = { boss: 900, wrecker: 550, healer: 500, screamer: 480, spitter: 420, charger: 380, brute: 320, boomer: 300, armored: 220, splitter: 200 };
   const HEAL_RANGE = 120, HEAL = 5, WORK_RANGE = 80, REPAIR_RATE = 30, JOB_LEASH = 900;
   // 레벨: 처치와 직업 일로 경험치를 얻는다. 상한은 없고, 쓰러져도 유지된다.
   // 수치는 좀비 성장에 맞춰 정했다 (레벨당 증가율)
@@ -869,13 +913,14 @@
   const isCity = (x, y) => ['신도시', '구시가지'].includes(MAP.regionName(x, y));
   function waveEvents() {
     const sub = [];
+    if (wave >= 2 && wave % 2 === 0) supplyT = 12; // 짝수 웨이브마다 시작 12초 뒤 보급 투하
     if (wave >= ALLY_FIRST && (wave - ALLY_FIRST) % ALLY_EVERY === 0) {
       const p = randomSpot(1200);
       if (p) {
         const n = allyNo++, job = nextJob();
         survivors.push({ ...p, r: 14, angle: rand(0, 6.28), t: 0, walk: 0, weapon: 'pistol', job, color: JOBS[job].color,
           name: ALLY_NAMES[n % ALLY_NAMES.length] + (n >= ALLY_NAMES.length ? Math.floor(n / ALLY_NAMES.length) + 1 : '') });
-        sub.push('생존자의 구조 신호! 맵 어딘가에 동료가 숨어 있어요');
+        sub.push(`생존자의 구조 신호! ${MAP.regionName(p.x, p.y)} 쪽에 동료가 숨어 있어요`);
       }
     }
     if (allies.length && wave >= kitWave) { // 동료가 있을 때만(쓰러진 동료 포함), 2~3웨이브마다. 이미 맵에 있거나 들고 있으면 안 나온다
@@ -886,6 +931,14 @@
       }
     }
     if (sub.length) { msg.info = sub; msg.t = 6; }
+  }
+  const SUPPLY_TIME = 40;
+  const dirFrom = (x, y) => DIRS[(Math.round(Math.atan2(y - player.y, x - player.x) / (Math.PI / 4)) + 8) % 8];
+  function dropSupply() {
+    const p = randomSpot(700, (x, y) => dist(x, y, player.x, player.y) < 1700);
+    if (!p) return;
+    dropPickup(p.x, p.y, 'supply', { keep: true, exp: SUPPLY_TIME });
+    radio = { text: `보급 상자 투하! ${dirFrom(p.x, p.y)} ${MAP.regionName(p.x, p.y)} · ${SUPPLY_TIME}초 안에 가져가세요`, t: 6 }; sfx.wave();
   }
   function recruit(v) {
     const a = { ...v, lvl: 1 + Math.max(0, Math.floor((waveScale().dmg - 1) / GROW.hp * GROW.join)), xp: 0, hp: 100, maxHp: 100, vest: 0, pain: 0, speed: 228, owned: { pistol: true }, mag: { pistol: WEAPONS.pistol.mag }, reserve: { pistol: Infinity }, fireT: 0, reloadT: 0,
@@ -1128,6 +1181,7 @@
   // ---------- 총알 ----------
   function updateBullets(dt) {
     for (const b of bullets) {
+      gunHit = b.from === 'p' && !b.owner;
       b.life -= dt;
       const steps = 2;
       for (let s = 0; s < steps && !b.dead; s++) {
@@ -1141,9 +1195,9 @@
         }
         if (b.from === 'z') {
           const hit = humans().find((t) => !(t.stealth > 0) && dist(b.x, b.y, t.x, t.y) < t.r + 6);
-          if (hit) { b.dead = true; hurtHuman(hit, b.dmg); blood(b.x, b.y, 6, 80, '#9fd23a'); break; }
+          if (hit) { b.dead = true; hurtHuman(hit, b.dmg); blood(b.x, b.y, 6, 80, b.kind === 'rock' ? '#8a8578' : '#9fd23a'); break; }
           const cx = Math.floor(b.x / TILE), cy = Math.floor(b.y / TILE), st = structAt[idx(cx, cy)];
-          if (st) { b.dead = true; damageStruct(st, b.dmg); blood(b.x, b.y, 6, 80, '#9fd23a'); }
+          if (st) { b.dead = true; damageStruct(st, b.sdmg || b.dmg); blood(b.x, b.y, 6, 80, b.kind === 'rock' ? '#8a8578' : '#9fd23a'); }
           continue;
         }
         forNear(b.x, b.y, (z) => {
@@ -1163,6 +1217,7 @@
       }
       if (b.life <= 0 && !b.dead) { b.dead = true; if (b.explode) explode(b.x, b.y, b.explode, b.dmg, { owner: b.owner }); }
     }
+    gunHit = false;
     bullets = bullets.filter((b) => !b.dead);
   }
 
@@ -1182,6 +1237,8 @@
     if (e.code.startsWith('Digit')) { const k = WEAPON_ORDER[+e.code.slice(5) - 1]; if (k) switchWeapon(k); }
     if (e.code === 'KeyR') startReload();
     if (e.code === 'KeyE') interact();
+    if (e.code === 'KeyT') repair();
+    if (e.code === 'Space' && !e.repeat) roll();
     if (e.code === 'KeyF') placing = placing === 'barricade' ? null : 'barricade';
     if (e.code === 'KeyG') placing = placing === 'mine' ? null : 'mine';
     if (e.code === 'KeyN' && phase === 'break') breakT = 0;
@@ -1249,7 +1306,7 @@
     const g3 = sec('방어 시설 — 고른 뒤 맵을 클릭해서 설치');
     for (const k of ['barricade', 'mine', 'mg', 'cannon']) {
       const B = BUILD[k];
-      item(g3, B.name, B.price, B.desc, cash >= B.price, () => { toggleShop(false); placing = k; });
+      item(g3, B.name, buildPrice(k), B.desc + (k === 'mg' || k === 'cannon' ? ` · 세울 때마다 15% 비싸짐 (현재 ${turretCount()}기)` : ''), cash >= buildPrice(k), () => { toggleShop(false); placing = k; });
     }
     const turrets = structures.filter((t) => t.type !== 'barricade');
     const g5 = sec('터렛 정비');
@@ -1287,7 +1344,7 @@
       d.appendChild(t); body.appendChild(d);
     };
     if (codexTab === 'ally') {
-      $('codex-note').textContent = '5웨이브에 처음, 그 뒤 10웨이브마다 생존자가 맵 어딘가에 나타나요. 다가가면 합류하고, 쓰러지면 동료 부활 키트로 살릴 수 있어요. 무기와 방탄복은 각자 번 돈으로 사요. 직업 설명은 그 동료를 구하면 열려요.';
+      $('codex-note').textContent = '5웨이브에 처음, 그 뒤 10웨이브마다 생존자가 나타나고, 미니맵 아래에 어느 구역인지 나와요. 다가가면 합류하고, 쓰러지면 동료 부활 키트로 살릴 수 있어요. 무기와 방탄복은 각자 번 돈으로 사요. 직업 설명은 그 동료를 구하면 열려요.';
       for (const k of Object.keys(JOBS)) if (!codexSeen.has('job:' + k)) card(null, '???', ['아직 구하지 못한 동료예요'], true); else card(portrait(() => drawHuman({ x: 0, y: 0, angle: -0.5, walk: 0, weapon: k === 'sniper' ? 'rifle' : 'smg', job: k, color: JOBS[k].color }), 2.1), JOBS[k].name, JOB_INFO[k]);
     } else {
       const all = Object.keys(ZINFO);
@@ -1317,12 +1374,14 @@
     const ml = Math.hypot(mx, my);
     if (ml > 0) { mx /= ml; my /= ml; player.walk += dt * 12; }
     const pcx = Math.floor(player.x / TILE), pcy = Math.floor(player.y / TILE);
-    moveEnt(player, mx * player.speed * dt, my * player.speed * dt);
+    player.inv -= dt; player.rollCd -= dt;
+    if (player.rollT > 0) { player.rollT -= dt; moveEnt(player, player.rollX * ROLL.speed * dt, player.rollY * ROLL.speed * dt); player.walk += dt * 30; }
+    else moveEnt(player, mx * player.speed * dt, my * player.speed * dt);
     if (Math.floor(player.x / TILE) !== pcx || Math.floor(player.y / TILE) !== pcy) { flowDirty = true; reveal(player.x, player.y); }
     player.angle = Math.atan2(mouse.wy - player.y, mouse.wx - player.x);
     player.fireT -= dt;
     if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { player.reloadT = 0; finishReload(); } }
-    if (mouse.down && !placing) fire();
+    if (mouse.down && !placing && player.rollT <= 0) fire();
     // 아이템 줍기
     for (const p of pickups) {
       p.t += dt;
@@ -1330,10 +1389,15 @@
         p.dead = true; sfx.pickup();
         if (p.type === 'hp') { player.hp = Math.min(player.maxHp, player.hp + 30); floatText(p.x, p.y - 16, '체력 +30', '#ff7a8a'); }
         else if (p.type === 'cash') { cash += p.amt; floatText(p.x, p.y - 16, '+$' + fmt(p.amt), '#9fe68a', 18); }
+        else if (p.type === 'supply') {
+          const m = 200 + wave * 40; cash += m; player.hp = Math.min(player.maxHp, player.hp + 30);
+          for (const k of WEAPON_ORDER.slice(1)) if (player.owned[k]) player.reserve[k] += WEAPONS[k].mag * 2;
+          floatText(p.x, p.y - 20, `보급 +$${fmt(m)} · 탄약 · 체력`, '#ffd54a', 18); sfx.buy();
+        }
         else if (p.type === 'kit') { hasKit = true; msg = { text: '동료 부활 키트 획득! 쓰러진 동료 옆에서 E', t: 3 }; }
         else { for (const k of WEAPON_ORDER.slice(1)) if (player.owned[k]) player.reserve[k] += WEAPONS[k].mag; floatText(p.x, p.y - 16, '탄약 보급', '#ffd54a'); }
       }
-      if (!p.keep && p.t > 25) p.dead = true;
+      if ((!p.keep && p.t > 25) || (p.exp && p.t > p.exp)) p.dead = true;
     }
     pickups = pickups.filter((p) => !p.dead);
   }
@@ -1344,6 +1408,7 @@
     flowT -= dt;
     if (flowDirty && flowT <= 0) { computeFlow(); flowDirty = false; flowT = 0.15; }
     updateWaves(dt);
+    if (supplyT > 0 && (supplyT -= dt) <= 0) dropSupply();
     buildHash();
     updateAllies(dt);
     for (const z of zombies) if (!z.dead) updateZombie(z, dt);
@@ -1458,13 +1523,14 @@
       ctx.fillStyle = z.windT > 0 || z.dashT > 0 ? '#ff5a30' : body; ctx.beginPath(); ctx.arc(0, -R * 0.75, R * 0.45, 0, Math.PI * 2); ctx.arc(0, R * 0.75, R * 0.45, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#e6dcc0'; for (const m of [-1, 1]) { ctx.beginPath(); ctx.moveTo(R * 0.4, m * R * 0.45); ctx.lineTo(R * 1.15, m * R * 0.5); ctx.lineTo(R * 0.55, m * R * 0.15); ctx.fill(); }
     }
+    if (z.type === 'wrecker') { ctx.fillStyle = white ? '#fff' : '#d9a520'; ctx.beginPath(); ctx.arc(R * 0.15, 0, R * 0.55, Math.PI * 0.4, Math.PI * 1.6); ctx.fill(); ctx.fillStyle = white ? '#fff' : '#8f897a'; ctx.beginPath(); ctx.arc(R * 1.05, R * 0.6, R * 0.42, 0, Math.PI * 2); ctx.fill(); }
     if (z.type === 'screamer') { ctx.fillStyle = '#2a0a0e'; ctx.beginPath(); ctx.ellipse(R * 0.6, 0, R * 0.16, R * (z.skillT > 6.2 ? 0.4 : 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#3a3038'; ctx.fillRect(-R * 0.6, -R * 0.45, R * 0.7, R * 0.9); }
     if (z.type === 'splitter') { ctx.fillStyle = white ? '#fff' : '#b78a9a'; for (const [a, b] of [[-0.45, -0.5], [-0.5, 0.45], [0.1, 0.62]]) { ctx.beginPath(); ctx.arc(R * a, R * b, R * 0.34 + Math.sin(z.t * 5 + a * 9), 0, Math.PI * 2); ctx.fill(); } }
     if (z.type === 'healer') { ctx.fillStyle = '#3fd07a'; ctx.fillRect(-R * 0.62, -R * 0.14, R * 0.56, R * 0.28); ctx.fillRect(-R * 0.48, -R * 0.28, R * 0.28, R * 0.56); }
     ctx.fillStyle = z.elite || z.type === 'boss' ? '#ff3020' : '#e0302a';
     ctx.fillRect(R * 0.45, -R * 0.25, 2.5, 2.5); ctx.fillRect(R * 0.45, R * 0.12, 2.5, 2.5);
     ctx.restore();
-    if ((['brute', 'armored', 'charger'].includes(z.type) || z.elite) && z.hp < z.maxHp) {
+    if ((['brute', 'armored', 'charger', 'wrecker'].includes(z.type) || z.elite) && z.hp < z.maxHp) {
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(z.x - 18, z.y - r - 12, 36, 4);
       ctx.fillStyle = '#e04030'; ctx.fillRect(z.x - 18, z.y - r - 12, 36 * Math.max(0, z.hp / z.maxHp), 4);
     }
@@ -1532,6 +1598,7 @@
       ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(p.x - 10, p.y + 4, 22, 8);
       if (p.type === 'hp') { ctx.fillStyle = '#eee'; ctx.fillRect(p.x - 11, p.y - 11 + bob, 22, 18); ctx.fillStyle = '#d02020'; ctx.fillRect(p.x - 2.5, p.y - 8 + bob, 5, 12); ctx.fillRect(p.x - 6.5, p.y - 4.5 + bob, 13, 5); }
       else if (p.type === 'cash') { ctx.fillStyle = '#3f7a45'; ctx.fillRect(p.x - 12, p.y - 7 + bob, 24, 13); ctx.fillStyle = '#a8e0a0'; ctx.fillRect(p.x - 10, p.y - 5 + bob, 20, 9); ctx.fillStyle = '#3f7a45'; ctx.beginPath(); ctx.arc(p.x, p.y - 0.5 + bob, 3.5, 0, Math.PI * 2); ctx.fill(); }
+      else if (p.type === 'supply') { ctx.fillStyle = '#b5652a'; ctx.fillRect(p.x - 17, p.y - 15 + bob, 34, 27); ctx.strokeStyle = '#ffd08a'; ctx.lineWidth = 3; ctx.strokeRect(p.x - 17, p.y - 15 + bob, 34, 27); ctx.beginPath(); ctx.moveTo(p.x, p.y - 15 + bob); ctx.lineTo(p.x, p.y + 12 + bob); ctx.stroke(); if (Math.random() < 0.3) part(p.x, p.y - 18, rand(-12, 12), rand(-70, -40), 1, 9, 'rgba(230,120,60,0.45)', 1); }
       else if (p.type === 'kit') { ctx.fillStyle = '#1f8a68'; roundRect(ctx, p.x - 14, p.y - 12 + bob, 28, 20, 4); ctx.fill(); ctx.strokeStyle = '#eafff6'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(p.x - 10, p.y - 2 + bob); ctx.lineTo(p.x - 4, p.y - 2 + bob); ctx.lineTo(p.x - 1, p.y - 8 + bob); ctx.lineTo(p.x + 3, p.y + 4 + bob); ctx.lineTo(p.x + 5, p.y - 2 + bob); ctx.lineTo(p.x + 10, p.y - 2 + bob); ctx.stroke(); }
       else { ctx.fillStyle = '#5a6a32'; ctx.fillRect(p.x - 12, p.y - 10 + bob, 24, 16); ctx.fillStyle = '#d9b54a'; for (let i = 0; i < 4; i++) ctx.fillRect(p.x - 9 + i * 5, p.y - 7 + bob, 3, 10); }
     }
@@ -1543,10 +1610,15 @@
     for (const z of zombies) if (inView(z.x, z.y)) drawZombie(z);
     for (const v of survivors) if (inView(v.x, v.y)) drawHuman(v);
     for (const a of allies) if (!a.down && inView(a.x, a.y)) { if (a.stealth > 0) ctx.globalAlpha = 0.35; drawHuman(a); ctx.globalAlpha = 1; }
-    drawHuman(player);
+    ctx.save();
+    if (player.rollT > 0) { const k = 1 - player.rollT / ROLL.time; ctx.translate(player.x, player.y); ctx.rotate(k * Math.PI * 2); ctx.scale(0.85, 0.85); ctx.translate(-player.x, -player.y); }
+    else if (player.inv > 0 && Math.sin(now / 25) > 0) ctx.globalAlpha = 0.45;
+    drawHuman(player); ctx.restore();
+    if (player.rollCd > 0) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(player.x - 16, player.y + 22, 32, 4); ctx.fillStyle = '#8fd0ff'; ctx.fillRect(player.x - 16, player.y + 22, 32 * (1 - player.rollCd / ROLL.cd), 4); }
     for (const s of structures) if (s.type !== 'barricade' && inView(s.x, s.y)) drawStruct(s);
     // 총알
     for (const b of bullets) {
+      if (b.kind === 'rock') { ctx.fillStyle = '#6a665c'; ctx.beginPath(); ctx.arc(b.x, b.y, 8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#a09a8c'; ctx.beginPath(); ctx.arc(b.x - 2, b.y - 2, 4, 0, Math.PI * 2); ctx.fill(); continue; }
       if (b.kind === 'acid') { ctx.fillStyle = '#a8e040'; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); continue; }
       if (b.kind === 'grenade' || b.kind === 'shell') { ctx.fillStyle = '#2a2a22'; ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill(); part(b.x, b.y, rand(-20, 20), rand(-20, 20), 0.35, 5, 'rgba(150,150,140,0.5)', 2); continue; }
       const sp = Math.hypot(b.vx, b.vy), lx = (b.vx / sp) * 18, ly = (b.vy / sp) * 18;
@@ -1555,7 +1627,7 @@
     }
     // 설치 미리보기
     if (placing) {
-      const cx = Math.floor(mouse.wx / TILE), cy = Math.floor(mouse.wy / TILE), ok = canPlace(cx, cy) && cash >= BUILD[placing].price;
+      const cx = Math.floor(mouse.wx / TILE), cy = Math.floor(mouse.wy / TILE), ok = canPlace(cx, cy) && cash >= buildPrice(placing);
       ctx.fillStyle = ok ? 'rgba(120,230,110,0.3)' : 'rgba(240,80,70,0.3)';
       ctx.strokeStyle = ok ? '#7fdc6a' : '#f05040'; ctx.lineWidth = 2;
       ctx.fillRect(cx * TILE, cy * TILE, TILE, TILE); ctx.strokeRect(cx * TILE + 1, cy * TILE + 1, TILE - 2, TILE - 2);
@@ -1594,8 +1666,9 @@
     // E 상호작용 안내
     const body = nearestBody();
     if (body) txt(hasKit ? 'E: 부활' : '동료 부활 키트 필요', body.x, body.y - 48, 14, hasKit ? '#7fffc0' : '#ff8070');
-    const ns = body ? null : nearestStruct(), ic = interactCost(ns);
-    if (ic) txt(`E: ${ic.label} $${ic.cost}`, ns.x, ns.y - 40, 13, cash >= ic.cost ? '#ffd54a' : '#ff8070');
+    const ns = body ? null : nearestStruct(), iu = upgradeInfo(ns), ir = repairInfo(ns);
+    if (iu) txt(`E: ${iu.label} $${iu.cost}`, ns.x, ns.y - (ir ? 58 : 40), 13, cash >= iu.cost ? '#ffd54a' : '#ff8070');
+    if (ir) txt(`T: ${ir.label} $${ir.cost}`, ns.x, ns.y - 40, 13, cash >= ir.cost ? '#9fe68a' : '#ff8070');
   }
 
   function drawLighting(now, sx, sy) {
@@ -1685,7 +1758,8 @@
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; roundRect(ctx, hbX - 3, hbY - 3, hbW + 6, 22, 6); ctx.fill();
     ctx.fillStyle = player.hp / player.maxHp > 0.3 ? '#c83a30' : '#ff4030'; ctx.fillRect(hbX, hbY, hbW * (player.hp / player.maxHp), 16);
     txt(`${Math.ceil(player.hp)} / ${player.maxHp}`, hbX + hbW / 2, hbY + 8, 12, '#fff');
-    txt('체력', hbX, hbY - 14, 12, 'rgba(255,255,255,0.6)', 'left', 700);
+    txt(`Lv${player.lvl} · 체력`, hbX, hbY - 14, 12, 'rgba(255,255,255,0.75)', 'left', 700);
+    ctx.fillStyle = '#ffd54a'; ctx.fillRect(hbX, hbY + 17, hbW * (player.xp / playerXp(player.lvl)), 2);
     // 무기 슬롯
     const slotW = Math.min(92, (cssW - 40) / WEAPON_ORDER.length - 6), total = WEAPON_ORDER.length * (slotW + 6), sx0 = cssW / 2 - total / 2;
     WEAPON_ORDER.forEach((k, i) => {
@@ -1700,8 +1774,8 @@
       if (cur && player.reloadT > 0) { ctx.fillStyle = '#d9c27a'; ctx.fillRect(x + 6, y + 42, (slotW - 12) * (1 - player.reloadT / WEAPONS[k].reload), 3); }
     });
     // 도움말
-    if (wide) txt('B 상점 · H 도감 · F 바리케이드 · G 지뢰 · E 업그레이드/수리 · R 재장전', cssW - 22, cssH - 22, 12, 'rgba(255,255,255,0.5)', 'right', 600);
-    if (placing) txt(`${BUILD[placing].name} 설치 중 ($${BUILD[placing].price}) — 클릭: 설치 · 우클릭/Esc: 취소`, cssW / 2, wide ? cssH - 86 : cssH - 140, wide ? 15 : 12, '#9fe68a');
+    if (wide) txt('B 상점 · H 도감 · F 바리케이드 · G 지뢰 · E 업그레이드 · T 수리 · Space 구르기 · R 재장전', cssW - 22, cssH - 22, 12, 'rgba(255,255,255,0.5)', 'right', 600);
+    if (placing) txt(`${BUILD[placing].name} 설치 중 ($${fmt(buildPrice(placing))}) — 클릭: 설치 · 우클릭/Esc: 취소`, cssW / 2, wide ? cssH - 86 : cssH - 140, wide ? 15 : 12, '#9fe68a');
     // 미니맵
     drawMinimap();
     // 동료 무전
@@ -1733,11 +1807,15 @@
     for (const st of structures) { ctx.fillStyle = st.type === 'barricade' ? '#b08a50' : '#60c0ff'; ctx.fillRect(x + st.x * s - 1.5, y + st.y * s - 1.5, 3, 3); }
     for (const z of zombies) { if (!isExplored(z.x, z.y)) continue; ctx.fillStyle = z.type === 'boss' ? '#ff00ff' : '#ff3a2a'; const r = z.type === 'boss' ? 4 : 2; ctx.fillRect(x + z.x * s - r / 2, y + z.y * s - r / 2, r, r); }
     // 동료·생존자와 동료가 떨군 돈은 일부러 표시하지 않는다
-    for (const p of pickups) { if (p.type === 'cash' || !isExplored(p.x, p.y)) continue; if (p.type === 'kit') { ctx.fillStyle = '#3fffb0'; ctx.fillRect(x + p.x * s - 2.5, y + p.y * s - 2.5, 5, 5); continue; } ctx.fillStyle = '#ffd54a'; ctx.fillRect(x + p.x * s - 1, y + p.y * s - 1, 2, 2); }
+    for (const p of pickups) { if (p.type === 'supply') { const q = 3 + Math.sin(p.t * 6); ctx.fillStyle = '#ff9a3a'; ctx.fillRect(x + p.x * s - q, y + p.y * s - q, q * 2, q * 2); continue; } if (p.type === 'cash' || !isExplored(p.x, p.y)) continue; if (p.type === 'kit') { ctx.fillStyle = '#3fffb0'; ctx.fillRect(x + p.x * s - 2.5, y + p.y * s - 2.5, 5, 5); continue; } ctx.fillStyle = '#ffd54a'; ctx.fillRect(x + p.x * s - 1, y + p.y * s - 1, 2, 2); }
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + player.x * s, y + player.y * s, 3, 0, Math.PI * 2); ctx.fill();
     txt(MAP.regionName(player.x, player.y), x + size / 2, y + size + 18, 14, '#e8d9a0');
     txt(`탐험 ${Math.floor(exploredN / (MW * MH) * 100)}%`, x + size / 2, y + size + 36, 11, 'rgba(255,255,255,0.6)', 'center', 600);
-    if (codexNew) { ctx.globalAlpha = Math.min(1, codexNew.t * 2); txt('도감 추가: ' + codexNew.names.join(', '), cssW - 18, y + size + 58, 12, '#ffd54a', 'right'); ctx.globalAlpha = 1; }
+    let ny = y + size + 58;
+    const line = (t, c) => { txt(t, cssW - 18, ny, 12, c, 'right'); ny += 19; };
+    for (const v of survivors) line(`구조 신호: ${MAP.regionName(v.x, v.y)}`, '#8fd0ff');
+    for (const p of pickups) if (p.type === 'supply') line(`보급 상자: ${dirFrom(p.x, p.y)} ${Math.ceil(p.exp - p.t)}초`, '#ffb060');
+    if (codexNew) { ctx.globalAlpha = Math.min(1, codexNew.t * 2); txt('도감 추가: ' + codexNew.names.join(', '), cssW - 18, ny, 12, '#ffd54a', 'right'); ctx.globalAlpha = 1; }
   }
 
   // ================= 화면 전환 =================
