@@ -154,9 +154,9 @@
   // ================= 난이도 (하나로 통합, 예전 '어려움'보다 아주 조금 낮음) =================
   // hp/spd/dmg/count: 좀비 배율, spawn: 등장 간격 배율, grow: 웨이브당 성장 배율, brk: 쉬는 시간(초)
   const D = { hp: 1.7, spd: 1.2, dmg: 1.6, count: 1.5, spawn: 0.65, grow: 1.5, cash: 250, brk: 60, eliteWave: 4 };
-  // 초반 완화: 1웨이브는 체력·공격력이 65%, 조금씩 올라 6웨이브부터 100%. 버는 돈이 줄지 않게 좀비 수는 그대로 둔다
-  const EASE = { from: 0.65, until: 6 };
-  const ease = (w) => Math.min(1, EASE.from + (1 - EASE.from) * (w - 1) / (EASE.until - 1));
+  // 완화: 좀비 체력·공격력이 1웨이브 65%에서 6웨이브 90%까지 오르고, 14웨이브까지 90%, 15웨이브부터 100%. 좀비 수는 그대로
+  const EASE = { from: 0.65, mid: 0.9, midWave: 6, fullWave: 15 };
+  const ease = (w) => (w >= EASE.fullWave ? 1 : Math.min(EASE.mid, EASE.from + (EASE.mid - EASE.from) * (w - 1) / (EASE.midWave - 1)));
 
   // ================= 기록 (브라우저 localStorage) =================
   const REC_KEY = 'last-block-records', NAME_KEY = 'last-block-name';
@@ -364,13 +364,13 @@
   // owner: 잡은 동료. 동료가 잡으면 돈은 동료 지갑으로 가고 내 연속 처치에는 안 들어간다
   function killZombie(z, owner = null) {
     z.dead = true; kills++;
-    const byTurret = turretHit && !owner; // 터렛이 잡으면 돈은 절반이고, 연속 처치에도 안 들어간다
+    const byTurret = turretHit && !owner; // 연속 처치 보너스는 사람이 잡을 때만. 터렛이 잡으면 기본 돈만 들어온다
     if (!owner && !byTurret) { streak++; streakT = 2.2; }
     const mult = owner || byTurret ? 1 : 1 + Math.min(3, Math.floor(streak / 8) * 0.5);
-    const gain = Math.round(z.reward * mult), pay = byTurret ? Math.round(gain / 2) : gain;
-    if (owner) { owner.cash += gain; owner.kills++; gainXp(owner, Math.max(1, ZT[z.type].reward / 15)); } else { cash += pay; if (gunHit) gainPlayerXp(Math.max(1, ZT[z.type].reward / 15)); }
+    const gain = Math.round(z.reward * mult);
+    if (owner) { owner.cash += gain; owner.kills++; gainXp(owner, Math.max(1, ZT[z.type].reward / 15)); } else { cash += gain; if (gunHit) gainPlayerXp(Math.max(1, ZT[z.type].reward / 15)); }
     score += gain;
-    floatText(z.x, z.y - 20, '+$' + pay, owner ? '#8fd0ff' : mult > 1 ? '#ffd54a' : '#9fe68a', z.type === 'boss' ? 26 : 14);
+    floatText(z.x, z.y - 20, '+$' + gain, owner ? '#8fd0ff' : mult > 1 ? '#ffd54a' : '#9fe68a', z.type === 'boss' ? 26 : 14);
     blood(z.x, z.y, z.type === 'boss' ? 40 : 14, 220);
     for (let i = 0; i < 4; i++) part(z.x, z.y, rand(-150, 150), rand(-150, 150), rand(0.4, 0.8), rand(4, 7), z.body, 5);
     bloodDecal(z.x, z.y, z.r * 0.8, z.type === 'spitter' || z.type === 'boomer' ? 'rgba(80,110,20,0.5)' : 'rgba(95,12,12,0.55)');
@@ -862,8 +862,8 @@
   }
 
   // ================= 동료 =================
-  // 5웨이브에 처음, 그 뒤 10웨이브마다(15, 25…) 생존자 1명이 맵 어딘가에 나타난다. 다가가면 동료가 되고, 인원 제한은 없다.
-  const ALLY_FIRST = 5, ALLY_EVERY = 10, MEDKIT = 150, REVIVE_RANGE = 60;
+  // 5웨이브마다(5, 10, 15…) 생존자 1명이 맵 어딘가에 나타난다. 다가가면 동료가 되고, 인원 제한은 없다.
+  const ALLY_FIRST = 5, ALLY_EVERY = 5, MEDKIT = 150, REVIVE_RANGE = 60;
   const ALLY_NAMES = ['하루', '도윤', '서아', '민재', '유나', '태오', '지안', '시우', '나래', '강산'];
   // 직업: 위험하거나 맞는 중이면 자기부터 지키고, 안전하면 맡은 일을 먼저 한다
   const JOBS = {
@@ -1452,7 +1452,7 @@
       d.appendChild(t); body.appendChild(d);
     };
     if (codexTab === 'ally') {
-      $('codex-note').textContent = '5웨이브에 처음, 그 뒤 10웨이브마다 생존자가 나타나고, 미니맵 아래에 어느 구역인지 나와요. 다가가면 합류하고, 쓰러지면 동료 부활 키트로 살릴 수 있어요. 무기와 방탄복은 각자 번 돈으로 사요. 직업 설명은 그 동료를 구하면 열려요.';
+      $('codex-note').textContent = '5웨이브마다 생존자가 나타나고, 미니맵 아래에 어느 구역인지 나와요. 다가가면 합류하고, 쓰러지면 동료 부활 키트로 살릴 수 있어요. 무기와 방탄복은 각자 번 돈으로 사요. 직업 설명은 그 동료를 구하면 열려요.';
       for (const k of Object.keys(JOBS)) if (!codexSeen.has('job:' + k)) card(null, '???', ['아직 구하지 못한 동료예요'], true); else card(portrait(() => drawHuman({ x: 0, y: 0, angle: -0.5, walk: 0, weapon: k === 'sniper' ? 'rifle' : 'smg', job: k, color: JOBS[k].color }), 2.1), JOBS[k].name, JOB_INFO[k]);
     } else {
       const all = Object.keys(ZINFO);
