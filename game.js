@@ -99,8 +99,8 @@
   const BUILD = {
     barricade: { name: '바리케이드', price: 60,   hp: 380, desc: '길을 막는 벽 · 좀비가 부숴야 통과 (단축키 F)' },
     mine:      { name: '지뢰',       price: 100,  desc: '밟으면 큰 폭발 (단축키 G)' },
-    mg:        { name: '기관총 터렛', price: 500,  hp: 600, range: 340, rate: 0.13, dmg: 16, upg: [400, 800], desc: '자동 조준 연사 · E 업그레이드, T 수리' },
-    cannon:    { name: '캐논 터렛',  price: 1400, hp: 850, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: [900, 1800], desc: '느리지만 광역 폭발 포탄' },
+    mg:        { name: '기관총 터렛', price: 500,  hp: 320, range: 340, rate: 0.13, dmg: 16, upg: [400, 800], desc: '자동 조준 연사 · E 업그레이드, T 수리, X 철거' },
+    cannon:    { name: '캐논 터렛',  price: 1400, hp: 460, range: 430, rate: 1.3, dmg: 120, splash: 85, upg: [900, 1800], desc: '느리지만 광역 폭발 포탄' },
   };
   const ZT = {
     walker:  { hp: 70,   speed: [50, 72],   r: 14, dmg: 10, reward: 10,  body: '#5f7a4e', shirt: ['#4a4f6a', '#6a4a3a', '#5a5a5a', '#3f5a5a'] },
@@ -137,7 +137,7 @@
     boomer: ['부머', '가까이 오면 터져서 사람과 설치물을 다치게 해요.', '멀리서 터뜨리면 주변 좀비도 같이 죽어요.'],
     screamer: ['스크리머', '비명을 질러 주변 좀비를 빠르게 해요.', '무리보다 먼저 잡으세요.'],
     splitter: ['분열 좀비', '죽으면 크롤러 3마리로 나뉘어요.', '붙기 전에 멀리서 잡으세요.'],
-    wrecker: ['파괴자', '사람보다 터렛을 먼저 노리고, 기관총 터렛보다 먼 거리에서 돌을 던져요.', '터렛만 믿지 말고 직접 나가서 잡으세요. 저격수도 먼저 노려요.'],
+    wrecker: ['파괴자', '사람보다 터렛을 먼저 노리고, 기관총 터렛보다 먼 거리에서 돌을 던져요.', '터렛만 믿지 말고 직접 나가서 잡으세요. 저격수가 있으면 찾아가서 잡아 줘요.'],
     healer: ['치유 좀비', '주변 좀비의 체력을 회복시켜요.', '이 좀비부터 잡아야 나머지가 죽어요.'],
     boss: ['거대 좀비', '5웨이브마다 나와요. 체력과 공격력이 아주 높아요.', '저격수의 표식이 붙었을 때 집중 사격하세요.'],
   };
@@ -154,6 +154,9 @@
   // ================= 난이도 (하나로 통합, 예전 '어려움'보다 아주 조금 낮음) =================
   // hp/spd/dmg/count: 좀비 배율, spawn: 등장 간격 배율, grow: 웨이브당 성장 배율, brk: 쉬는 시간(초)
   const D = { hp: 1.7, spd: 1.2, dmg: 1.6, count: 1.5, spawn: 0.65, grow: 1.5, cash: 250, brk: 60, eliteWave: 4 };
+  // 초반 완화: 1웨이브는 체력·공격력이 65%, 조금씩 올라 6웨이브부터 100%. 버는 돈이 줄지 않게 좀비 수는 그대로 둔다
+  const EASE = { from: 0.65, until: 6 };
+  const ease = (w) => Math.min(1, EASE.from + (1 - EASE.from) * (w - 1) / (EASE.until - 1));
 
   // ================= 기록 (브라우저 localStorage) =================
   const REC_KEY = 'last-block-records', NAME_KEY = 'last-block-name';
@@ -199,7 +202,7 @@
     zombies = []; bullets = []; particles = []; glowParts = []; texts = []; mines = []; pickups = []; lights = [];
     for (const s of structures || []) structAt[s.i] = null;
     structures = []; rings = []; births = []; shopNote = '';
-    allies = []; survivors = []; hasKit = false; kitWave = randi(2, 3); allyNo = 0; jobBag = []; radio = null; supplyT = 0;
+    allies = []; survivors = []; hasKit = false; kitWave = randi(2, 3); allyNo = 0; jobBag = []; radio = null; supplyT = 0; razing = null; waveDirs = [];
     MAP.clearDecals();
     cash = D.cash; kills = 0; score = 0; wave = 0; phase = 'break'; breakT = D.brk; toSpawn = 0; spawnT = 0; bossQueue = 0;
     elapsed = 0; streak = 0; streakT = 0; shakeT = 0; shakeAmp = 0; blastCd = 0; hurtFlash = 0; placing = null; maxHpBuys = 0;
@@ -361,12 +364,13 @@
   // owner: 잡은 동료. 동료가 잡으면 돈은 동료 지갑으로 가고 내 연속 처치에는 안 들어간다
   function killZombie(z, owner = null) {
     z.dead = true; kills++;
-    if (!owner) { streak++; streakT = 2.2; }
-    const mult = owner ? 1 : 1 + Math.min(3, Math.floor(streak / 8) * 0.5);
-    const gain = Math.round(z.reward * mult);
-    if (owner) { owner.cash += gain; owner.kills++; gainXp(owner, Math.max(1, ZT[z.type].reward / 15)); } else { cash += gain; if (gunHit) gainPlayerXp(Math.max(1, ZT[z.type].reward / 15)); }
+    const byTurret = turretHit && !owner; // 터렛이 잡으면 돈은 절반이고, 연속 처치에도 안 들어간다
+    if (!owner && !byTurret) { streak++; streakT = 2.2; }
+    const mult = owner || byTurret ? 1 : 1 + Math.min(3, Math.floor(streak / 8) * 0.5);
+    const gain = Math.round(z.reward * mult), pay = byTurret ? Math.round(gain / 2) : gain;
+    if (owner) { owner.cash += gain; owner.kills++; gainXp(owner, Math.max(1, ZT[z.type].reward / 15)); } else { cash += pay; if (gunHit) gainPlayerXp(Math.max(1, ZT[z.type].reward / 15)); }
     score += gain;
-    floatText(z.x, z.y - 20, '+$' + gain, owner ? '#8fd0ff' : mult > 1 ? '#ffd54a' : '#9fe68a', z.type === 'boss' ? 26 : 14);
+    floatText(z.x, z.y - 20, '+$' + pay, owner ? '#8fd0ff' : mult > 1 ? '#ffd54a' : '#9fe68a', z.type === 'boss' ? 26 : 14);
     blood(z.x, z.y, z.type === 'boss' ? 40 : 14, 220);
     for (let i = 0; i < 4; i++) part(z.x, z.y, rand(-150, 150), rand(-150, 150), rand(0.4, 0.8), rand(4, 7), z.body, 5);
     bloodDecal(z.x, z.y, z.r * 0.8, z.type === 'spitter' || z.type === 'boomer' ? 'rgba(80,110,20,0.5)' : 'rgba(95,12,12,0.55)');
@@ -416,6 +420,7 @@
   }
   const playerXp = (l) => 20 * l;
   const playerDmg = () => 1 + 0.05 * (player.lvl - 1);
+  let turretHit = false; // 지금 처리 중인 피해가 터렛이 쏜 것인지
   let gunHit = false; // 지금 처리 중인 피해가 플레이어가 직접 쏜 것인지 (터렛 처치는 경험치가 없다)
   function gainPlayerXp(n) {
     player.xp += n; let up = 0;
@@ -467,7 +472,7 @@
     const a = e.angle, mx = e.x + Math.cos(a) * 26, my = e.y + Math.sin(a) * 26;
     for (let p = 0; p < w.pellets; p++) {
       const ang = a + rand(-spread, spread), sp = w.speed * rand(0.92, 1.05);
-      bullets.push({ x: mx, y: my, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: w.dmg * (sn ? 3 : 1) * (owner && owner.ambush ? AMBUSH : 1) * (owner ? lvlDmg(owner) : playerDmg()), life: w.explode ? 1.2 : 0.75, pierce: w.pierce, hits: [], explode: w.explode || 0, from: 'p', owner, kind: w.explode ? 'grenade' : 'bullet' });
+      bullets.push({ x: mx, y: my, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: w.dmg * (sn ? 3 : 1) * (owner && owner.ambush ? AMBUSH : 1) * (owner ? lvlDmg(owner) : playerDmg()), life: w.explode ? 1.2 : 0.75, pierce: w.pierce, hits: [], explode: w.explode || 0, from: 'p', owner, only: sn && owner.target && owner.target.type === 'wrecker' ? owner.target : null, kind: w.explode ? 'grenade' : 'bullet' });
     }
     addLight(mx, my, 200, 0.9, 0.06);
     part(mx, my, Math.cos(a) * 60, Math.sin(a) * 60, 0.06, 10, '#fff3b0', 0, true);
@@ -477,8 +482,8 @@
   // ---------- 좀비 생성 ----------
   function waveScale() {
     const w = wave;
-    const g = D.grow;
-    return { hp: (1 + (w - 1) * 0.17 * g + Math.max(0, w - 10) * 0.12 * g) * D.hp, spd: Math.min(1.45, 1 + (w - 1) * 0.022 * g) * D.spd, dmg: (1 + (w - 1) * 0.06 * g) * D.dmg };
+    const g = D.grow, e = ease(w);
+    return { hp: (1 + (w - 1) * 0.17 * g + Math.max(0, w - 10) * 0.12 * g) * D.hp * e, spd: Math.min(1.45, 1 + (w - 1) * 0.022 * g) * D.spd, dmg: (1 + (w - 1) * 0.06 * g) * D.dmg * e };
   }
   function pickType() {
     const w = wave, pool = [['walker', 10]];
@@ -497,27 +502,41 @@
     for (const [k, v] of pool) if ((r -= v) <= 0) return k;
     return 'walker';
   }
-  // 웨이브마다 좀비가 들어오는 곳(1~3군데)을 정해 두고, 그 웨이브의 좀비는 모두 거기서 걸어온다
-  let gates = [];
+  // 웨이브마다 좀비가 오는 방향을 정해 알려 주고, 그 웨이브의 좀비는 모두 그쪽에서만 나타난다 (10웨이브부터 두 방향)
+  let waveDirs = [], noSpot = 0; // waveDirs: DIRS의 번호
   const openCell = (cx, cy) => cx > 0 && cy > 0 && cx < MW - 1 && cy < MH - 1 && !solid[idx(cx, cy)] && !structAt[idx(cx, cy)] && flow[idx(cx, cy)] !== Infinity;
   const onScreen = (x, y) => x > camX - 80 && x < camX + VW + 80 && y > camY - 80 && y < camY + VH + 80;
-  function pickGates() {
-    gates = [];
-    const n = Math.min(3, 1 + Math.floor(wave / 4));
-    for (let i = 0; i < 600 && gates.length < n; i++) {
-      const a = rand(0, Math.PI * 2), q = rand(1100, 1700), cx = Math.floor((player.x + Math.cos(a) * q) / TILE), cy = Math.floor((player.y + Math.sin(a) * q) / TILE);
-      const g = { x: (cx + 0.5) * TILE, y: (cy + 0.5) * TILE };
-      if (openCell(cx, cy) && gates.every((o) => dist(o.x, o.y, g.x, g.y) > 900)) gates.push(g);
+  // 이 칸에서 걸어오면 화면에 정말 그 방향에서 들어오는지: 길을 따라가 내 근처에 닿는 쪽을 본다
+  function entersFrom(cx, cy, ang, tol) {
+    for (let n = 0; n < 160; n++) {
+      const x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
+      if (dist(x, y, player.x, player.y) < 520) return Math.abs(angDiff(ang, Math.atan2(y - player.y, x - player.x))) < tol;
+      const ni = nextCell(cx, cy, flow);
+      if (ni < 0) return false;
+      cx = ni % MW; cy = (ni / MW) | 0;
     }
+    return false;
+  }
+  function spotIn(dir, tries, tol) { // 지금 내 위치에서 그 방향, 화면 밖
+    const ang = dir * Math.PI / 4;
+    for (let i = 0; i < tries; i++) {
+      const a = ang + rand(-0.36, 0.36), q = rand(950, 1700), cx = Math.floor((player.x + Math.cos(a) * q) / TILE), cy = Math.floor((player.y + Math.sin(a) * q) / TILE), x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
+      if (openCell(cx, cy) && !onScreen(x, y) && entersFrom(cx, cy, ang, tol)) return { x, y };
+    }
+    return null;
+  }
+  const dirNames = () => waveDirs.map((d) => DIRS[d]).join(', ');
+  function pickDirs() {
+    const all = [0, 1, 2, 3, 4, 5, 6, 7].map((d) => [Math.random(), d]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+    waveDirs = []; noSpot = 0;
+    for (const tol of [0.8, 1.6]) for (const d of all) if (waveDirs.length < (wave >= 10 ? 2 : 1) && !waveDirs.includes(d) && spotIn(d, 40, tol)) waveDirs.push(d);
   }
   function spawnPoint() {
-    let open = gates.filter((g) => dist(g.x, g.y, player.x, player.y) > 800);
-    if (!open.length) { pickGates(); open = gates; } // 들어오는 곳에 내가 서 있으면 다른 곳으로
-    if (!open.length) return null;
-    const g = open[randi(0, open.length - 1)];
-    for (let i = 0; i < 40; i++) {
-      const cx = Math.floor(g.x / TILE) + randi(-4, 4), cy = Math.floor(g.y / TILE) + randi(-4, 4), x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
-      if (openCell(cx, cy) && !onScreen(x, y)) return { x, y };
+    const d = waveDirs[randi(0, waveDirs.length - 1)], p = d === undefined ? null : spotIn(d, 30, 0.8) || spotIn(d, 30, 1.6);
+    if (p) { noSpot = 0; return p; }
+    if (++noSpot >= 8) { // 맵 끝으로 가서 그 방향에 자리가 없을 때만 방향을 바꾸고, 바뀐 것을 알려 준다
+      pickDirs();
+      if (waveDirs.length) radio = { text: `좀비가 오는 방향이 바뀌었어요: ${dirNames()}`, t: 5 };
     }
     return null;
   }
@@ -533,14 +552,27 @@
       angle: 0, t: rand(0, 10), atkT: rand(0, 0.5), hitT: 0, kx: 0, ky: 0, shootT: rand(1, 3), skillT: rand(1, 3), windT: 0, dashT: 0, buffT: 0, dead: false, stuckT: 0,
     });
   }
+  const SKIP_LEFT = 10; // 남은 좀비가 이만큼 이하면 N으로 다음 웨이브를 바로 시작할 수 있다
+  const leftCount = () => toSpawn + bossQueue + zombies.length;
+  const canSkip = () => phase === 'fight' && leftCount() <= SKIP_LEFT;
+  function waveBonus() { const bonus = 100 + wave * 30; cash += bonus; score += bonus; return bonus; }
+  function nextWave() { // N
+    if (phase === 'break') { breakT = 0; return; }
+    if (!canSkip()) return;
+    const bonus = waveBonus(); // 남은 좀비는 그대로 두고 시작한다. 클리어 보너스는 똑같이 준다
+    floatText(player.x, player.y - 34, `보너스 +$${bonus}`, '#9fe68a', 16);
+    startWave();
+  }
   function startWave() {
     wave++; phase = 'fight';
-    toSpawn = waveTotal = Math.round((12 + wave * 6 + wave * wave * 0.35) * D.count);
-    bossQueue = wave % 5 === 0 ? Math.floor(wave / 5) : 0;
+    // 일찍 시작했으면 아직 안 나온 좀비도 이어진다
+    toSpawn = waveTotal = Math.round((12 + wave * 6 + wave * wave * 0.35) * D.count) + toSpawn;
+    bossQueue += wave % 5 === 0 ? Math.floor(wave / 5) : 0;
     spawnT = 1;
     msg = { text: `WAVE ${wave}` + (bossQueue ? ' — 보스 출현!' : ''), t: DEBUT[wave] ? 5 : 3, big: true, sub: DEBUT[wave] };
     sfx.wave();
-    pickGates();
+    if (flowDirty) { computeFlow(); flowDirty = false; }
+    pickDirs();
     waveEvents();
   }
   function updateWaves(dt) {
@@ -561,12 +593,11 @@
           for (let i = 0; i < n; i++) spawnZombie(pickType(), p.x, p.y);
           toSpawn -= n;
         }
-      }
+      } else spawnT = 0.2;
     }
     if (toSpawn <= 0 && bossQueue <= 0 && zombies.length === 0) {
       phase = 'break'; breakT = D.brk;
-      const bonus = 100 + wave * 30;
-      cash += bonus; score += bonus;
+      const bonus = waveBonus();
       msg = { text: `WAVE ${wave} 클리어! 보너스 +$${bonus}`, t: 3.5, big: true };
       sfx.clear();
     }
@@ -688,10 +719,16 @@
   }
 
   // ---------- 설치물 ----------
+  const isTurret = (k) => k === 'mg' || k === 'cannon';
+  function nextToTurret(cx, cy) { // 대각선까지 8칸
+    for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) { const s = i >= 0 && j >= 0 && i < MW && j < MH && structAt[idx(i, j)]; if (s && isTurret(s.type)) return true; }
+    return false;
+  }
   function canPlace(cx, cy) {
     if (cx <= 0 || cy <= 0 || cx >= MW - 1 || cy >= MH - 1) return false;
     const i = idx(cx, cy);
     if (solid[i] || structAt[i]) return false;
+    if (isTurret(placing) && nextToTurret(cx, cy)) return false; // 터렛끼리는 한 칸 이상 띄워야 한다
     const x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
     if (dist(x, y, player.x, player.y) > 280) return false;
     if (placing !== 'mine') {
@@ -700,13 +737,13 @@
     } else if (mines.some((m) => m.cx === cx && m.cy === cy)) return false;
     return true;
   }
-  // 터렛은 지금 세워 둔 수만큼 1%씩 비싸진다 (부서지면 다시 내려간다)
+  // 터렛은 지금 세워 둔 수만큼 5%씩 비싸진다 (부서지면 다시 내려간다)
   const turretCount = () => structures.filter((s) => !s.dead && s.type !== 'barricade').length;
-  const buildPrice = (k) => (k === 'mg' || k === 'cannon' ? Math.round(BUILD[k].price * Math.pow(1.01, turretCount())) : BUILD[k].price);
+  const buildPrice = (k) => (k === 'mg' || k === 'cannon' ? Math.round(BUILD[k].price * Math.pow(1.05, turretCount())) : BUILD[k].price);
   function placeAt(cx, cy) {
     const B = BUILD[placing], price = buildPrice(placing);
     if (cash < price) { sfx.nope(); msg = { text: '돈이 부족합니다', t: 1.5 }; placing = null; return; }
-    if (!canPlace(cx, cy)) { sfx.nope(); return; }
+    if (!canPlace(cx, cy)) { if (isTurret(placing) && nextToTurret(cx, cy)) msg = { text: '터렛끼리는 한 칸 이상 띄워야 해요', t: 2 }; sfx.nope(); return; }
     cash -= price;
     const x = (cx + 0.5) * TILE, y = (cy + 0.5) * TILE;
     if (placing === 'mine') mines.push({ x, y, cx, cy, t: 0, armed: 0.6 });
@@ -783,6 +820,17 @@
     const s = nearestStruct(), c = repairInfo(s);
     if (!c || !pay(c.cost)) return;
     s.hp = s.maxHp; floatText(s.x, s.y - 30, '수리 완료', '#9fe68a', 15); sfx.buy();
+  }
+  // X 두 번: 철거. 들인 돈(업그레이드 포함)의 절반을 남은 체력만큼 돌려받는다
+  const refund = (s) => Math.floor((BUILD[s.type].price + (BUILD[s.type].upg || []).slice(0, s.lvl - 1).reduce((a, b) => a + b, 0)) * 0.5 * Math.max(0, s.hp / s.maxHp));
+  let razing = null; // { s, t } 한 번 누른 설치물
+  function demolish() {
+    const s = razing && !razing.s.dead && razing.t > elapsed && dist(razing.s.x, razing.s.y, player.x, player.y) < 75 ? razing.s : null;
+    if (!s) { const n = nearestStruct(); razing = n ? { s: n, t: elapsed + 2.5 } : null; return; }
+    const back = refund(s); razing = null; cash += back;
+    s.dead = true; structAt[s.i] = null; structures = structures.filter((o) => o !== s); flowDirty = true; flowN++;
+    for (let i = 0; i < 12; i++) part(s.x, s.y, rand(-140, 140), rand(-140, 140), 0.5, 4, '#8a8578', 4);
+    floatText(s.x, s.y - 20, `철거 +$${fmt(back)}`, '#ffd54a', 15); sfx.place();
   }
   function interact() {
     const body = nearestBody();
@@ -869,7 +917,7 @@
       if (t === a || dist(t.x, t.y, z.x, z.y) > GUARD_RANGE + z.r) continue;
       const v = 250 + 900 * (1 - t.hp / t.maxHp); if (v > guard) { guard = v; who = t; }
     }
-    const threat = (THREAT[z.type] || 0) + (worthMark(z) && !(z.markT > 0) ? 150 : 0);
+    const threat = (THREAT[z.type] || 0) + (z.type === 'wrecker' && z.aim ? 600 : 0) + (worthMark(z) && !(z.markT > 0) ? 150 : 0);
     return { v: Math.max(guard, threat), who: guard > threat ? who : null };
   }
   const DIRS = ['동쪽', '남동쪽', '남쪽', '남서쪽', '서쪽', '북서쪽', '북쪽', '북동쪽'];
@@ -908,11 +956,29 @@
       if (v > bv) { bv = v; best = p; }
     }
     if (!best) return;
-    a.trip = { ...best, t: 25 }; a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [best], true);
+    a.fieldKey = ''; a.trip = { ...best, t: 25 }; a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [best], true);
     const dx = best.x - player.x, dy = best.y - player.y;
     say(a, 'trip', `${DIRS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8]}으로 정찰 다녀올게요!`, 12);
   }
+  // 파괴자 사냥: 건물에 가려 안 보여도, 돌을 던지고 있거나 가까이 온 파괴자를 찾아가서 쏜다
+  function findHunt(a) {
+    let best = null, bd = Infinity;
+    for (const z of zombies) {
+      if (z.dead || z.type !== 'wrecker' || (a.skip === z && a.skipT > 0)) continue;
+      const d = dist(z.x, z.y, player.x, player.y); if (d > (z.aim ? 1500 : 900)) continue;
+      const v = dist(z.x, z.y, a.x, a.y) - (z.aim ? 500 : 0) - (a.hunt === z ? 150 : 0);
+      if (v < bd) { bd = v; best = z; }
+    }
+    return best;
+  }
   function updateScout(a, self, dt) {
+    a.huntT = (a.huntT || 0) - dt;
+    if (a.huntT <= 0 || (a.hunt && a.hunt.dead)) {
+      a.huntT = 0.4; a.hunt = a.hp > a.maxHp * 0.35 ? findHunt(a) : null;
+      if (a.hunt && a.trip) { a.trip = null; a.tripCd = 6; a.fieldKey = ''; } // 정찰보다 먼저
+      if (a.hunt) say(a, 'hunt', '파괴자 발견, 제가 잡을게요!', 20);
+    }
+    if (a.hunt) { a.scoutT = SCOUT_TIME; return; }
     if (a.trip) {
       const p = a.trip, there = dist(a.x, a.y, p.x, p.y) < 90, needed = player.hp < player.maxHp * 0.4, hurt = a.hp < a.maxHp * 0.5;
       p.t -= dt; a.scoutT -= dt;
@@ -938,7 +1004,7 @@
   }
   const isCity = (x, y) => ['신도시', '구시가지'].includes(MAP.regionName(x, y));
   function waveEvents() {
-    const sub = gates.length ? [`${[...new Set(gates.map((g) => dirFrom(g.x, g.y)))].join(', ')}에서 좀비가 몰려와요`] : [];
+    const sub = waveDirs.length ? [`${dirNames()}에서 좀비가 몰려와요`] : [];
     if (wave >= 2 && wave % 2 === 0) supplyT = 12; // 짝수 웨이브마다 시작 12초 뒤 보급 투하
     if (wave >= ALLY_FIRST && (wave - ALLY_FIRST) % ALLY_EVERY === 0) {
       const p = randomSpot(1200);
@@ -1118,6 +1184,12 @@
     }
     return best;
   }
+  // 나와 좀비 사이에 설치물이 있으면 당장 손이 닿지 않는다
+  function fenced(a, z) {
+    const n = Math.ceil(dist(a.x, a.y, z.x, z.y) / 14);
+    for (let i = 1; i < n; i++) { const t = i / n; if (structAt[idx(Math.floor((a.x + (z.x - a.x) * t) / TILE), Math.floor((a.y + (z.y - a.y) * t) / TILE))]) return true; }
+    return false;
+  }
   function updateAlly(a, dt) {
     fitHp(a);
     a.hitT -= dt; a.inv -= dt; a.pain *= Math.exp(-dt / 40); // pain: 최근에 얼마나 맞았는지
@@ -1129,14 +1201,14 @@
     }
     // 위험 판단: 맞았거나, 좀비가 붙었거나, 체력이 낮은데 적이 보이면 자기 보호
     const sniper = a.job === 'sniper', keep = sniper ? 230 : 170, dp = dist(a.x, a.y, player.x, player.y);
-    let ax = 0, ay = 0;
-    forNear(a.x, a.y, (z) => { const dx = a.x - z.x, dy = a.y - z.y, d = Math.hypot(dx, dy) || 1, f = 1 - (d - z.r) / keep; if (!z.dead && f > 0) { ax += (dx / d) * f * 1.5; ay += (dy / d) * f * 1.5; } }, 5);
+    let ax = 0, ay = 0, grabbed = false; // grabbed: 바로 옆까지 붙은 좀비가 있다
+    forNear(a.x, a.y, (z) => { if (sniper && (z.dead || fenced(a, z))) return; const dx = a.x - z.x, dy = a.y - z.y, d = Math.hypot(dx, dy) || 1, f = 1 - (d - z.r) / keep; if (!z.dead && f > 0) { ax += (dx / d) * f * 1.5; ay += (dy / d) * f * 1.5; if (d < z.r + a.r + 22) grabbed = true; } }, 5);
     const danger = Math.hypot(ax, ay) > 0.5, risky = danger || a.selfT > 0 || (a.hp < a.maxHp * 0.35 && !!a.target);
     if (sniper) {
       a.stealthCd -= dt;
       if (a.stealth > 0) { a.stealth -= dt; if (a.stealth <= 0) unhide(a); }
       // 은신 판단: 포위되거나 위험하면 빠져나가려고, 안전하면 보스·브루트를 기습하려고 쓴다
-      else if (a.stealthCd <= 0 && (risky || (!a.trip && a.target && !a.target.dead && ['boss', 'brute'].includes(a.target.type) && a.hp > a.maxHp * 0.6))) hide(a);
+      else if (a.stealthCd <= 0 && (risky || (!a.trip && a.target && !a.target.dead && ['boss', 'brute', 'wrecker'].includes(a.target.type) && a.hp > a.maxHp * 0.6))) hide(a);
     }
     const hidden = a.stealth > 0, self = risky && !hidden;
     if (a.shopT <= 0) { a.shopT = 1; allyShopping(a, self); }
@@ -1146,7 +1218,7 @@
       for (const z of zombies) {
         if (z.dead) continue;
         const d = dist(a.x, a.y, z.x, z.y); if (d > sight(a)) continue;
-        const w = sniper && !self ? sniperValue(a, z) : null, v = d - (w ? w.v : 0);
+        const rock = z.type === 'wrecker' && !grabbed, w = sniper && (!self || rock) ? sniperValue(a, z) : null, v = d - (w ? w.v : 0); // 좀비가 몰려와도 바로 옆만 아니면 파괴자부터
         if (v < bs && los(a.x, a.y, z.x, z.y)) { bs = v; a.target = z; saved = w && w.who; }
       }
       if (saved && saved.hp < saved.maxHp * 0.5) say(a, 'guard', saved === player ? '붙은 좀비는 제가 맡을게요!' : `${saved.name}, 제가 엄호할게요!`, 15);
@@ -1174,6 +1246,13 @@
         if (g !== player && (a.fieldKey !== key || a.fieldN !== flowN) && (a.fieldKey !== key || !(a.fieldT > elapsed))) { a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [g], true); a.fieldKey = key; a.fieldN = flowN; a.fieldT = elapsed + 0.5; }
         dir = stepDir(a, g === player ? followFlow : a.field);
         if (!dir) { a.skip = g; a.skipT = 5; a.goal = null; } // 갈 수 없는 대상은 잠시 제외
+      }
+    } else if (a.hunt) { // 쏠 수 있는 자리까지 다가가서 멈춘다
+      const h = a.hunt;
+      if (dist(a.x, a.y, h.x, h.y) > sight(a) * 0.85 || !los(a.x, a.y, h.x, h.y)) {
+        const key = 'h' + Math.floor(h.x / TILE) + ',' + Math.floor(h.y / TILE);
+        if ((a.fieldKey !== key || a.fieldN !== flowN) && !(a.fieldT > elapsed)) { a.field = a.field || new Float32Array(MW * MH); fillFlow(a.field, [h], true); a.fieldKey = key; a.fieldN = flowN; a.fieldT = elapsed + 0.5; }
+        if (a.fieldKey[0] === 'h') { dir = stepDir(a, a.field); if (!dir) { a.skip = h; a.skipT = 4; a.hunt = null; } }
       }
     } else if (a.follow && (!danger || dp > 650)) dir = stepDir(a, followFlow);
     if (danger && !dir) {
@@ -1209,7 +1288,7 @@
   // ---------- 총알 ----------
   function updateBullets(dt) {
     for (const b of bullets) {
-      gunHit = b.from === 'p' && !b.owner;
+      gunHit = b.from === 'p' && !b.owner; turretHit = b.from === 't';
       b.life -= dt;
       const steps = 2;
       for (let s = 0; s < steps && !b.dead; s++) {
@@ -1229,7 +1308,7 @@
           continue;
         }
         forNear(b.x, b.y, (z) => {
-          if (z.dead || b.hits.includes(z)) return;
+          if (z.dead || b.hits.includes(z) || (b.only && b.only !== z && !b.only.dead)) return; // only: 저격수가 파괴자를 노린 총알은 앞의 좀비에 막히지 않는다
           if (dist(b.x, b.y, z.x, z.y) < z.r + 3) {
             if (b.explode) { b.dead = true; explode(b.x, b.y, b.explode, b.dmg, { owner: b.owner }); return true; }
             b.hits.push(z);
@@ -1245,7 +1324,7 @@
       }
       if (b.life <= 0 && !b.dead) { b.dead = true; if (b.explode) explode(b.x, b.y, b.explode, b.dmg, { owner: b.owner }); }
     }
-    gunHit = false;
+    gunHit = turretHit = false;
     bullets = bullets.filter((b) => !b.dead);
   }
 
@@ -1266,10 +1345,11 @@
     if (e.code === 'KeyR') startReload();
     if (e.code === 'KeyE') interact();
     if (e.code === 'KeyT') repair();
+    if (e.code === 'KeyX' && !e.repeat) demolish();
     if (e.code === 'Space' && !e.repeat) roll();
     if (e.code === 'KeyF') placing = placing === 'barricade' ? null : 'barricade';
     if (e.code === 'KeyG') placing = placing === 'mine' ? null : 'mine';
-    if (e.code === 'KeyN' && phase === 'break') breakT = 0;
+    if (e.code === 'KeyN' && !e.repeat) nextWave();
     if (e.code === 'KeyM') muted = !muted;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
@@ -1334,7 +1414,7 @@
     const g3 = sec('방어 시설 — 고른 뒤 맵을 클릭해서 설치');
     for (const k of ['barricade', 'mine', 'mg', 'cannon']) {
       const B = BUILD[k];
-      item(g3, B.name, buildPrice(k), B.desc + (k === 'mg' || k === 'cannon' ? ` · 세울 때마다 1% 비싸짐 (현재 ${turretCount()}기)` : ''), cash >= buildPrice(k), () => { toggleShop(false); placing = k; });
+      item(g3, B.name, buildPrice(k), B.desc + (k === 'mg' || k === 'cannon' ? ` · 터렛끼리 한 칸 띄우기 · 세울 때마다 5% 비싸짐 (현재 ${turretCount()}기)` : ''), cash >= buildPrice(k), () => { toggleShop(false); placing = k; });
     }
     const turrets = structures.filter((t) => t.type !== 'barricade');
     const g5 = sec('터렛 정비');
@@ -1695,6 +1775,8 @@
     const ns = body ? null : nearestStruct(), iu = upgradeInfo(ns), ir = repairInfo(ns);
     if (iu) txt(`E: ${iu.label} $${iu.cost}`, ns.x, ns.y - (ir ? 58 : 40), 13, cash >= iu.cost ? '#ffd54a' : '#ff8070');
     if (ir) txt(`T: ${ir.label} $${ir.cost}`, ns.x, ns.y - 40, 13, cash >= ir.cost ? '#9fe68a' : '#ff8070');
+    const rz = razing && !razing.s.dead && razing.t > elapsed ? razing.s : null;
+    if (rz || ns) { const q = rz || ns; txt(rz ? `X 한 번 더: 철거 (+$${fmt(refund(q))})` : `X: 철거 +$${fmt(refund(q))}`, q.x, q.y + 42, rz ? 14 : 12, rz ? '#ff8070' : 'rgba(255,255,255,0.65)'); }
   }
 
   function drawLighting(now, sx, sy) {
@@ -1750,7 +1832,7 @@
     // 웨이브 정보
     txt(`WAVE ${wave}`, 22, 30, 28, '#e8d9a0', 'left', 900);
     if (phase === 'break') txt(`다음 웨이브까지 ${Math.ceil(breakT)}초  ·  N: 바로 시작`, 22, 60, 15, '#9fe68a', 'left', 700);
-    else txt(`남은 좀비 ${toSpawn + bossQueue + zombies.length}`, 22, 60, 15, '#ff9a8a', 'left', 700);
+    else txt(`남은 좀비 ${leftCount()}` + (canSkip() ? '  ·  N: 다음 웨이브 시작' : ''), 22, 60, 15, '#ff9a8a', 'left', 700);
     txt(`처치 ${fmt(kills)}  ·  점수 ${fmt(score)}`, 22, 84, 13, 'rgba(255,255,255,0.6)', 'left', 600);
     // 동료 부활 키트와 동료 상태
     let ly = 108;
@@ -1800,7 +1882,7 @@
       if (cur && player.reloadT > 0) { ctx.fillStyle = '#d9c27a'; ctx.fillRect(x + 6, y + 42, (slotW - 12) * (1 - player.reloadT / WEAPONS[k].reload), 3); }
     });
     // 도움말
-    if (wide) txt('B 상점 · H 도감 · F 바리케이드 · G 지뢰 · E 업그레이드 · T 수리 · Space 구르기 · R 재장전', cssW - 22, cssH - 22, 12, 'rgba(255,255,255,0.5)', 'right', 600);
+    if (wide) txt('B 상점 · H 도감 · F 바리케이드 · G 지뢰 · E 업그레이드 · T 수리 · X 철거 · Space 구르기 · R 재장전', cssW - 22, cssH - 22, 12, 'rgba(255,255,255,0.5)', 'right', 600);
     if (placing) txt(`${BUILD[placing].name} 설치 중 ($${fmt(buildPrice(placing))}) — 클릭: 설치 · 우클릭/Esc: 취소`, cssW / 2, wide ? cssH - 86 : cssH - 140, wide ? 15 : 12, '#9fe68a');
     // 미니맵
     drawMinimap();
@@ -1839,6 +1921,7 @@
     txt(`탐험 ${Math.floor(exploredN / (MW * MH) * 100)}%`, x + size / 2, y + size + 36, 11, 'rgba(255,255,255,0.6)', 'center', 600);
     let ny = y + size + 58;
     const line = (t, c) => { txt(t, cssW - 18, ny, 12, c, 'right'); ny += 19; };
+    if (phase === 'fight' && waveDirs.length && (toSpawn > 0 || bossQueue > 0)) line(`좀비가 오는 방향: ${dirNames()}`, '#ff9a8a');
     for (const v of survivors) line(`구조 신호: ${MAP.regionName(v.x, v.y)}`, '#8fd0ff');
     for (const p of pickups) if (p.type === 'supply') line(`보급 상자: ${dirFrom(p.x, p.y)} ${Math.ceil(p.exp - p.t)}초`, '#ffb060');
     if (codexNew) { ctx.globalAlpha = Math.min(1, codexNew.t * 2); txt('도감 추가: ' + codexNew.names.join(', '), cssW - 18, ny, 12, '#ffd54a', 'right'); ctx.globalAlpha = 1; }
